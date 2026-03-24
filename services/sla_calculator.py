@@ -144,6 +144,7 @@ class SLACalculator:
             return SLASummary(
                 total_records=0,
                 total_misses=0,
+                total_obsl_miss_units=0,
                 unload_sla_drop_count=0,
                 unload_sla_live_count=0,
                 avg_gate_to_receiving_hours=None,
@@ -157,7 +158,8 @@ class SLACalculator:
             )
         
         total_records = len(records)
-        total_misses = sum(r.obsl_miss for r in records)
+        total_obsl_miss_units = sum(r.obsl_miss for r in records)
+        total_misses = total_records  # Each row IS a miss exception record
         
         # Count SLA misses
         unload_sla_drop_count = sum(1 for r in records if r.unload_sla_drop_miss)
@@ -223,6 +225,7 @@ class SLACalculator:
         return SLASummary(
             total_records=total_records,
             total_misses=total_misses,
+            total_obsl_miss_units=total_obsl_miss_units,
             unload_sla_drop_count=unload_sla_drop_count,
             unload_sla_live_count=unload_sla_live_count,
             avg_gate_to_receiving_hours=avg_gate_to_receiving,

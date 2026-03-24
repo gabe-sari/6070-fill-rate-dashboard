@@ -43,8 +43,9 @@ class FillRateRecord(BaseModel):
 
 class SLASummary(BaseModel):
     """Summary of SLA metrics."""
-    total_records: int
-    total_misses: int
+    total_records: int          # Count of exception rows (the real 'Total Misses')
+    total_misses: int           # Count of exception rows (alias kept for compatibility)
+    total_obsl_miss_units: int  # Sum of OBSL Miss column (units missed, not records)
     
     # Unload SLA
     unload_sla_drop_count: int

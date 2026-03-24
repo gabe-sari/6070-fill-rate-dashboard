@@ -23,8 +23,9 @@ def generate_html_report(json_file: str = "rdc_analysis_results.json"):
     avg_rcv_to_put = f"{summary['avg_receiving_to_putaway_hours']:.1f}" if summary['avg_receiving_to_putaway_hours'] else 'N/A'
     avg_rdc_hrs = f"{summary['avg_rdc_workload_hours_missed']:.1f}" if summary['avg_rdc_workload_hours_missed'] else 'N/A'
     generated_time = datetime.now().strftime('%B %d, %Y at %I:%M %p')
-    total_records = summary['total_records']
-    total_misses = summary['total_misses']
+    total_records = summary['total_records']         # row count
+    total_misses = summary['total_misses']           # row count (each row = 1 miss exception)
+    total_obsl_units = summary.get('total_obsl_miss_units', total_misses)  # sum of OBSL Miss units
     unload_drop = summary['unload_sla_drop_count']
     unload_live = summary['unload_sla_live_count']
     putaway_miss = summary['putaway_sla_miss_count']
@@ -73,14 +74,18 @@ def generate_html_report(json_file: str = "rdc_analysis_results.json"):
             <h2 class="text-2xl font-bold text-gray-800 mb-6">Executive Summary</h2>
             
             <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                
+                <!-- Row 1: Core miss counts -->
                 <div class="stat-card bg-blue-50 border border-blue-200 rounded-lg p-4">
-                    <div class="text-blue-600 text-sm font-semibold uppercase">Total Records</div>
-                    <div class="text-3xl font-bold text-gray-800 mt-2">{total_records:,}</div>
+                    <div class="text-blue-600 text-sm font-semibold uppercase">Total Misses</div>
+                    <div class="text-3xl font-bold text-gray-800 mt-2">{total_misses:,}</div>
+                    <div class="text-xs text-gray-500 mt-1">Exception records</div>
                 </div>
                 
-                <div class="stat-card bg-red-50 border border-red-200 rounded-lg p-4">
-                    <div class="text-red-600 text-sm font-semibold uppercase">Total Misses</div>
-                    <div class="text-3xl font-bold text-gray-800 mt-2">{total_misses:,}</div>
+                <div class="stat-card bg-gray-50 border border-gray-300 rounded-lg p-4">
+                    <div class="text-gray-500 text-sm font-semibold uppercase">OBSL Miss Units</div>
+                    <div class="text-3xl font-bold text-gray-800 mt-2">{total_obsl_units:,}</div>
+                    <div class="text-xs text-gray-500 mt-1">Total units not shipped</div>
                 </div>
                 
                 <div class="stat-card bg-yellow-50 border border-yellow-200 rounded-lg p-4">
