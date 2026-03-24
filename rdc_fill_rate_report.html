@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RDC Fill Rate Analysis Report - DC 6070 - Week 7</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
+    <style>
+        @media print {
+            .no-print { display: none; }
+            body { font-size: 12px; }
+        }
+        .stat-card {
+            transition: all 0.3s ease;
+        }
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    
+    <!-- Header -->
+    <header class="bg-blue-600 text-white shadow-lg no-print">
+        <div class="container mx-auto px-4 py-6">
+            <h1 class="text-3xl font-bold">RDC Fill Rate Analysis Report</h1>
+            <p class="text-blue-100 mt-2">DC 6070 - Generated March 24, 2026 at 02:51 PM</p>
+        </div>
+    </header>
+    
+    <main class="container mx-auto px-4 py-8">
+        
+        <!-- Executive Summary -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <h2 class="text-2xl font-bold text-gray-800 mb-6">Executive Summary</h2>
+            
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="stat-card bg-blue-50 border border-blue-200 rounded-lg p-4">
+                    <div class="text-blue-600 text-sm font-semibold uppercase">Total Records</div>
+                    <div class="text-3xl font-bold text-gray-800 mt-2">50,000</div>
+                </div>
+                
+                <div class="stat-card bg-red-50 border border-red-200 rounded-lg p-4">
+                    <div class="text-red-600 text-sm font-semibold uppercase">Total Misses</div>
+                    <div class="text-3xl font-bold text-gray-800 mt-2">70,342</div>
+                </div>
+                
+                <div class="stat-card bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                    <div class="text-yellow-600 text-sm font-semibold uppercase">Unload SLA Drop</div>
+                    <div class="text-3xl font-bold text-gray-800 mt-2">17,471</div>
+                    <div class="text-xs text-gray-500 mt-1">&gt;48 hours</div>
+                </div>
+                
+                <div class="stat-card bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                    <div class="text-yellow-600 text-sm font-semibold uppercase">Unload SLA Live</div>
+                    <div class="text-3xl font-bold text-gray-800 mt-2">898</div>
+                    <div class="text-xs text-gray-500 mt-1">&gt;4 hours</div>
+                </div>
+                
+                <div class="stat-card bg-red-50 border border-red-200 rounded-lg p-4">
+                    <div class="text-red-600 text-sm font-semibold uppercase">Putaway SLA Miss</div>
+                    <div class="text-3xl font-bold text-gray-800 mt-2">3,896</div>
+                    <div class="text-xs text-gray-500 mt-1">&gt;8 hours</div>
+                </div>
+                
+                <div class="stat-card bg-blue-50 border border-blue-200 rounded-lg p-4">
+                    <div class="text-blue-600 text-sm font-semibold uppercase">Avg Gate→Receiving</div>
+                    <div class="text-3xl font-bold text-gray-800 mt-2">45.9</div>
+                    <div class="text-xs text-gray-500 mt-1">hours</div>
+                </div>
+                
+                <div class="stat-card bg-red-50 border border-red-200 rounded-lg p-4">
+                    <div class="text-red-600 text-sm font-semibold uppercase">Avg Putaway Over</div>
+                    <div class="text-3xl font-bold text-gray-800 mt-2">5.6</div>
+                    <div class="text-xs text-gray-500 mt-1">hours over 8hr SLA</div>
+                </div>
+                
+                <div class="stat-card bg-green-50 border border-green-200 rounded-lg p-4">
+                    <div class="text-green-600 text-sm font-semibold uppercase">RDC Workload</div>
+                    <div class="text-3xl font-bold text-gray-800 mt-2">35,092</div>
+                    <div class="text-xs text-gray-500 mt-1">Avg: 5.1 hrs</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Charts -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-xl font-bold text-gray-800 mb-4">Miss Reason Breakdown</h3>
+                <div style="height: 300px;">
+                    <canvas id="miss-reason-chart"></canvas>
+                </div>
+            </div>
+            
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-xl font-bold text-gray-800 mb-4">GHD Type Distribution</h3>
+                <div style="height: 300px;">
+                    <canvas id="ghd-type-chart"></canvas>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Miss Reason Details -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <h3 class="text-xl font-bold text-gray-800 mb-4">Miss Reason Details</h3>
+            <table class="min-w-full">
+                <thead class="bg-gray-100">
+                    <tr>
+                        <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Reason</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700">Count</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700">Percentage</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-200">
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-4 py-3 text-sm text-gray-800">RDC WORKLOAD NOT COMPLETE</td>
+                        <td class="px-4 py-3 text-sm text-gray-800 text-right">35,092</td>
+                        <td class="px-4 py-3 text-sm text-gray-800 text-right">70.2%</td>
+                    </tr>
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-4 py-3 text-sm text-gray-800">RECEIPT TIMING</td>
+                        <td class="px-4 py-3 text-sm text-gray-800 text-right">14,086</td>
+                        <td class="px-4 py-3 text-sm text-gray-800 text-right">28.2%</td>
+                    </tr>
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-4 py-3 text-sm text-gray-800">DC OPS</td>
+                        <td class="px-4 py-3 text-sm text-gray-800 text-right">822</td>
+                        <td class="px-4 py-3 text-sm text-gray-800 text-right">1.6%</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        
+        <!-- Sample Records -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <h3 class="text-xl font-bold text-gray-800 mb-4">Sample Records (First 100)</h3>
+            <div class="overflow-x-auto">
+                <table class="min-w-full text-xs">
+                    <thead class="bg-gray-100">
+                        <tr>
+                            <th class="px-2 py-2 text-left text-xs font-semibold text-gray-700">Review Date</th>
+                            <th class="px-2 py-2 text-left text-xs font-semibold text-gray-700">Item</th>
+                            <th class="px-2 py-2 text-left text-xs font-semibold text-gray-700">Description</th>
+                            <th class="px-2 py-2 text-right text-xs font-semibold text-gray-700">Miss</th>
+                            <th class="px-2 py-2 text-left text-xs font-semibold text-gray-700">Reason</th>
+                            <th class="px-2 py-2 text-left text-xs font-semibold text-gray-700">GHD</th>
+                            <th class="px-2 py-2 text-right text-xs font-semibold text-gray-700">Gate→Rcv</th>
+                            <th class="px-2 py-2 text-left text-xs font-semibold text-gray-700">SLA Flags</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200">
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">663094823</td>
+                            <td class="px-2 py-2 text-xs" title="MS 9 CUBE WHITE">MS 9 CUBE WHITE</td>
+                            <td class="px-2 py-2 text-xs text-right">2</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">25.7</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">553639829</td>
+                            <td class="px-2 py-2 text-xs" title="DGW 5 IN 1 CLIN 1.7Z">DGW 5 IN 1 CLIN 1.7Z</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">N/A</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">675742450</td>
+                            <td class="px-2 py-2 text-xs" title="TYL RRG 200CT CAP">TYL RRG 200CT CAP</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">63.6</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">678912839</td>
+                            <td class="px-2 py-2 text-xs" title="MARIOBACKPACK">MARIOBACKPACK</td>
+                            <td class="px-2 py-2 text-xs text-right">2</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">39.8</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">676455542</td>
+                            <td class="px-2 py-2 text-xs" title="2PK PRNT/SLD BW">2PK PRNT/SLD BW</td>
+                            <td class="px-2 py-2 text-xs text-right">4</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">39.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">574826183</td>
+                            <td class="px-2 py-2 text-xs" title="OAD VC WOMENS GM 170">OAD VC WOMENS GM 170</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">48.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">574826183</td>
+                            <td class="px-2 py-2 text-xs" title="OAD VC WOMENS GM 170">OAD VC WOMENS GM 170</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">48.3</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">661268484</td>
+                            <td class="px-2 py-2 text-xs" title="BIC XLF .7 10CT">BIC XLF .7 10CT</td>
+                            <td class="px-2 py-2 text-xs text-right">2</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">41.7</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">677185563</td>
+                            <td class="px-2 py-2 text-xs" title="BIC FLEX 5 HYB 8CT">BIC FLEX 5 HYB 8CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">41.8</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">679482457</td>
+                            <td class="px-2 py-2 text-xs" title="NB TRIANGLE TOP">NB TRIANGLE TOP</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">39.3</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">670073100</td>
+                            <td class="px-2 py-2 text-xs" title="COSMETIC FOAM ROUNDS">COSMETIC FOAM ROUNDS</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">41.7</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">581592940</td>
+                            <td class="px-2 py-2 text-xs" title="MINI HOPPER FIRETIGE">MINI HOPPER FIRETIGE</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">32.6</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">568423894</td>
+                            <td class="px-2 py-2 text-xs" title="J&J BT LOTION 800ML">J&J BT LOTION 800ML</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">63.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">555872280</td>
+                            <td class="px-2 py-2 text-xs" title="EQ CHEW HB+GAS 54CT">EQ CHEW HB+GAS 54CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">4.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Live</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">4579235</td>
+                            <td class="px-2 py-2 text-xs" title="CIGARSLOTTED PEG FLT">CIGARSLOTTED PEG FLT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">32.6</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">673194975</td>
+                            <td class="px-2 py-2 text-xs" title="STCH LIVE ACTN PLSH.">STCH LIVE ACTN PLSH.</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">89.1</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">574482528</td>
+                            <td class="px-2 py-2 text-xs" title="OLLY BEAUTY 60CT">OLLY BEAUTY 60CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">25.0</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">4008501</td>
+                            <td class="px-2 py-2 text-xs" title="SV COQ10 100MG SG 60">SV COQ10 100MG SG 60</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">10.1</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Put</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">578949693</td>
+                            <td class="px-2 py-2 text-xs" title="ES TY CAP 10CT">ES TY CAP 10CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">32.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">679482497</td>
+                            <td class="px-2 py-2 text-xs" title="NB TRIANGLE TOP">NB TRIANGLE TOP</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">49.1</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">673806408</td>
+                            <td class="px-2 py-2 text-xs" title="BA WP LARGE 10CT">BA WP LARGE 10CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">35.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">669921943</td>
+                            <td class="px-2 py-2 text-xs" title="BISCOFF 2PX10">BISCOFF 2PX10</td>
+                            <td class="px-2 py-2 text-xs text-right">4</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">6.2</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Live</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">937906</td>
+                            <td class="px-2 py-2 text-xs" title="CIGARSNAP FLT">CIGARSNAP FLT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">32.6</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">676571301</td>
+                            <td class="px-2 py-2 text-xs" title="CLOROX LINER WHITE">CLOROX LINER WHITE</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">89.3</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">658545475</td>
+                            <td class="px-2 py-2 text-xs" title="JO BUBBLE BATH 400ML">JO BUBBLE BATH 400ML</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">63.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">681808107</td>
+                            <td class="px-2 py-2 text-xs" title="LUDENS CHERRY 90CT">LUDENS CHERRY 90CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">33.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">578130991</td>
+                            <td class="px-2 py-2 text-xs" title="CLX SL FM 77OZ">CLX SL FM 77OZ</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">3.9</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">680951947</td>
+                            <td class="px-2 py-2 text-xs" title="VITA RESCUE SPRAY">VITA RESCUE SPRAY</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">45.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">581617821</td>
+                            <td class="px-2 py-2 text-xs" title="VISINE DRY EYE">VISINE DRY EYE</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">63.6</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">676905127</td>
+                            <td class="px-2 py-2 text-xs" title="AFRIN SAL 4.5OZ">AFRIN SAL 4.5OZ</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">48.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">673344358</td>
+                            <td class="px-2 py-2 text-xs" title="OL SUPER CRM 1.7Z">OL SUPER CRM 1.7Z</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">4.2</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">668752854</td>
+                            <td class="px-2 py-2 text-xs" title="TY EX STR CAP 200CT">TY EX STR CAP 200CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">32.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">230826</td>
+                            <td class="px-2 py-2 text-xs" title="TYLENOL PEG 10CT">TYLENOL PEG 10CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">32.9</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">550228193</td>
+                            <td class="px-2 py-2 text-xs" title="PLK FLSSPK MINT 75">PLK FLSSPK MINT 75</td>
+                            <td class="px-2 py-2 text-xs text-right">2</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">10.3</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Live, Put</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">669626052</td>
+                            <td class="px-2 py-2 text-xs" title="SBUX SUMATRA 22CT">SBUX SUMATRA 22CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">161.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">680951948</td>
+                            <td class="px-2 py-2 text-xs" title="VITA MG MIST">VITA MG MIST</td>
+                            <td class="px-2 py-2 text-xs text-right">2</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">45.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">583299969</td>
+                            <td class="px-2 py-2 text-xs" title="ES TYL ODG 12CT">ES TYL ODG 12CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">33.6</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">560993482</td>
+                            <td class="px-2 py-2 text-xs" title="G2G FRUIT PUNCH 3PK">G2G FRUIT PUNCH 3PK</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">NON-CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">35.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">595764584</td>
+                            <td class="px-2 py-2 text-xs" title="CH SUD PE ND GRP 4OZ">CH SUD PE ND GRP 4OZ</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">33.6</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">663091216</td>
+                            <td class="px-2 py-2 text-xs" title="MS SOLAR FLWR BALL">MS SOLAR FLWR BALL</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">89.2</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">673806409</td>
+                            <td class="px-2 py-2 text-xs" title="BA WP ASST 60CT">BA WP ASST 60CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">33.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">674279461</td>
+                            <td class="px-2 py-2 text-xs" title="WN 10PK BRIEF">WN 10PK BRIEF</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">81.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">587757735</td>
+                            <td class="px-2 py-2 text-xs" title="JBL CHARGE 5 GRY">JBL CHARGE 5 GRY</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">49.0</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">673591772</td>
+                            <td class="px-2 py-2 text-xs" title="BA DIS CLASSIC 20CT">BA DIS CLASSIC 20CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">63.6</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">650450748</td>
+                            <td class="px-2 py-2 text-xs" title="SV B12 1000MCG 300CT">SV B12 1000MCG 300CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">41.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Put</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">680951946</td>
+                            <td class="px-2 py-2 text-xs" title="VITA JELLY CLENS">VITA JELLY CLENS</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">45.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">591048329</td>
+                            <td class="px-2 py-2 text-xs" title="OAD TEEN HIM GM 150">OAD TEEN HIM GM 150</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">48.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">552821478</td>
+                            <td class="px-2 py-2 text-xs" title="IDAHO BHS POT 8OZ">IDAHO BHS POT 8OZ</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">6.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">679118942</td>
+                            <td class="px-2 py-2 text-xs" title="AW BASEBALL BASE SET">AW BASEBALL BASE SET</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">88.7</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">676698932</td>
+                            <td class="px-2 py-2 text-xs" title="AW OIL 4CT LAVENDER">AW OIL 4CT LAVENDER</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">23.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Put</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">679190712</td>
+                            <td class="px-2 py-2 text-xs" title="TUPAC SPINNER TEE">TUPAC SPINNER TEE</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">39.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">679040216</td>
+                            <td class="px-2 py-2 text-xs" title="GINGHAM BACKPACK">GINGHAM BACKPACK</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">51.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">550228193</td>
+                            <td class="px-2 py-2 text-xs" title="PLK FLSSPK MINT 75">PLK FLSSPK MINT 75</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">10.3</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Live, Put</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">673893471</td>
+                            <td class="px-2 py-2 text-xs" title="GILDP10 ASHIRT 2X">GILDP10 ASHIRT 2X</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">43.7</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">668895771</td>
+                            <td class="px-2 py-2 text-xs" title="PC SENS PLUS 200CT">PC SENS PLUS 200CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">8.7</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">680437315</td>
+                            <td class="px-2 py-2 text-xs" title="AW POCKET COTTON TEE">AW POCKET COTTON TEE</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">43.6</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">680437305</td>
+                            <td class="px-2 py-2 text-xs" title="AW POCKET COTTON TEE">AW POCKET COTTON TEE</td>
+                            <td class="px-2 py-2 text-xs text-right">2</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">74.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">1374728</td>
+                            <td class="px-2 py-2 text-xs" title="RESOLVE PET CLN TRG">RESOLVE PET CLN TRG</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">24.1</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Put</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">680951953</td>
+                            <td class="px-2 py-2 text-xs" title="VITA WATER CREAM">VITA WATER CREAM</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">45.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">680437318</td>
+                            <td class="px-2 py-2 text-xs" title="AW POCKET COTTON TEE">AW POCKET COTTON TEE</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">74.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">669626052</td>
+                            <td class="px-2 py-2 text-xs" title="SBUX SUMATRA 22CT">SBUX SUMATRA 22CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">161.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">680951946</td>
+                            <td class="px-2 py-2 text-xs" title="VITA JELLY CLENS">VITA JELLY CLENS</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">45.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">672270848</td>
+                            <td class="px-2 py-2 text-xs" title="YZ SHEETS TWN BLUE">YZ SHEETS TWN BLUE</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">61.2</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">673252302</td>
+                            <td class="px-2 py-2 text-xs" title="POKEMON 4PK BXR">POKEMON 4PK BXR</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">28.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">679482504</td>
+                            <td class="px-2 py-2 text-xs" title="NB HALTER BIKINI TOP">NB HALTER BIKINI TOP</td>
+                            <td class="px-2 py-2 text-xs text-right">3</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">49.2</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">680951948</td>
+                            <td class="px-2 py-2 text-xs" title="VITA MG MIST">VITA MG MIST</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">45.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">667993342</td>
+                            <td class="px-2 py-2 text-xs" title="5P PLAYGROUND SHORT">5P PLAYGROUND SHORT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">46.8</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">670763752</td>
+                            <td class="px-2 py-2 text-xs" title="ROKU TV REM">ROKU TV REM</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">11.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">571042029</td>
+                            <td class="px-2 py-2 text-xs" title="OAD VC TEENHIM GM 60">OAD VC TEENHIM GM 60</td>
+                            <td class="px-2 py-2 text-xs text-right">2</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">48.3</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">676314672</td>
+                            <td class="px-2 py-2 text-xs" title="JUS VVT SEQ PNK">JUS VVT SEQ PNK</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">38.2</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">676455526</td>
+                            <td class="px-2 py-2 text-xs" title="12PK MXD FBRC BW SLN">12PK MXD FBRC BW SLN</td>
+                            <td class="px-2 py-2 text-xs text-right">3</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">39.6</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">673667350</td>
+                            <td class="px-2 py-2 text-xs" title="BHG MODERN CADDY BLK">BHG MODERN CADDY BLK</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">89.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">553154230</td>
+                            <td class="px-2 py-2 text-xs" title="RX EXPFIT HYBRID H22">RX EXPFIT HYBRID H22</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">6.2</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Live</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">673907306</td>
+                            <td class="px-2 py-2 text-xs" title="SNEAKERASERS SOAK">SNEAKERASERS SOAK</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">61.3</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">665466541</td>
+                            <td class="px-2 py-2 text-xs" title="OT MINI MULTI TOOL">OT MINI MULTI TOOL</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">32.6</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">591369395</td>
+                            <td class="px-2 py-2 text-xs" title="BLOOM SNPDR">BLOOM SNPDR</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">34.2</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">587137168</td>
+                            <td class="px-2 py-2 text-xs" title="BA BDG PK 110 AST">BA BDG PK 110 AST</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">33.6</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">562925804</td>
+                            <td class="px-2 py-2 text-xs" title="EQ 1 DAILY WMN 200CT">EQ 1 DAILY WMN 200CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">N/A</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">581933220</td>
+                            <td class="px-2 py-2 text-xs" title="RBN TOWER RED">RBN TOWER RED</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">57.7</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">669921943</td>
+                            <td class="px-2 py-2 text-xs" title="BISCOFF 2PX10">BISCOFF 2PX10</td>
+                            <td class="px-2 py-2 text-xs text-right">4</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">6.2</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Live</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">677103016</td>
+                            <td class="px-2 py-2 text-xs" title="EOS STR BDY MIST 6OZ">EOS STR BDY MIST 6OZ</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">26.9</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">590237068</td>
+                            <td class="px-2 py-2 text-xs" title="QUNOL TURM CAP 60CT">QUNOL TURM CAP 60CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">36.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Put</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">662499816</td>
+                            <td class="px-2 py-2 text-xs" title="BHG WILLOW LIGHTS">BHG WILLOW LIGHTS</td>
+                            <td class="px-2 py-2 text-xs text-right">2</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">88.9</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">551031033</td>
+                            <td class="px-2 py-2 text-xs" title="24CT CR SW CHALK">24CT CR SW CHALK</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">26.1</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">588066583</td>
+                            <td class="px-2 py-2 text-xs" title="CMND OD MINI HK 12PK">CMND OD MINI HK 12PK</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">N/A</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">659005722</td>
+                            <td class="px-2 py-2 text-xs" title="MOTRIN DA 20CT">MOTRIN DA 20CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">33.6</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">655672125</td>
+                            <td class="px-2 py-2 text-xs" title="BA WILDFLR 20CT">BA WILDFLR 20CT</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">63.6</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">4092716</td>
+                            <td class="px-2 py-2 text-xs" title="EQ OMEP CAPSULES 42">EQ OMEP CAPSULES 42</td>
+                            <td class="px-2 py-2 text-xs text-right">2</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">21.2</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">682370850</td>
+                            <td class="px-2 py-2 text-xs" title="LOTRIMIN AF PREV SPY">LOTRIMIN AF PREV SPY</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">48.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">669228929</td>
+                            <td class="px-2 py-2 text-xs" title="BHG MARBLE TRNKT DSH">BHG MARBLE TRNKT DSH</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">CONVEYABLE</span></td>
+                            <td class="px-2 py-2 text-xs text-right">74.1</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">679040216</td>
+                            <td class="px-2 py-2 text-xs" title="GINGHAM BACKPACK">GINGHAM BACKPACK</td>
+                            <td class="px-2 py-2 text-xs text-right">2</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">51.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">573902893</td>
+                            <td class="px-2 py-2 text-xs" title="LA COLORS CRAZE">LA COLORS CRAZE</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">31.7</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">679015589</td>
+                            <td class="px-2 py-2 text-xs" title="FISHING BALLCAP">FISHING BALLCAP</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">43.7</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">679524995</td>
+                            <td class="px-2 py-2 text-xs" title="2PK HB SET">2PK HB SET</td>
+                            <td class="px-2 py-2 text-xs text-right">3</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">39.6</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">676455617</td>
+                            <td class="px-2 py-2 text-xs" title="20PK PNYHLDR ST">20PK PNYHLDR ST</td>
+                            <td class="px-2 py-2 text-xs text-right">3</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">39.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">669698220</td>
+                            <td class="px-2 py-2 text-xs" title="MAY GREAT L BIG-132">MAY GREAT L BIG-132</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">DC OPS</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">55.4</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">679190717</td>
+                            <td class="px-2 py-2 text-xs" title="TUPAC SPINNER TEE">TUPAC SPINNER TEE</td>
+                            <td class="px-2 py-2 text-xs text-right">2</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">39.3</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">680707394</td>
+                            <td class="px-2 py-2 text-xs" title="SOR DFS NAVY 1/4">SOR DFS NAVY 1/4</td>
+                            <td class="px-2 py-2 text-xs text-right">2</td>
+                            <td class="px-2 py-2 text-xs">RECEIPT TIMING</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">57.7</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">Drop</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">680767421</td>
+                            <td class="px-2 py-2 text-xs" title="RBK LEGACY JOGGER">RBK LEGACY JOGGER</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">33.1</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-2 py-2 text-xs">3/20/2026</td>
+                            <td class="px-2 py-2 text-xs">680436858</td>
+                            <td class="px-2 py-2 text-xs" title="AW POCKET COTTON TEE">AW POCKET COTTON TEE</td>
+                            <td class="px-2 py-2 text-xs text-right">1</td>
+                            <td class="px-2 py-2 text-xs">RDC WORKLOAD NOT COM</td>
+                            <td class="px-2 py-2 text-xs"><span class="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">BREAKPACK</span></td>
+                            <td class="px-2 py-2 text-xs text-right">43.5</td>
+                            <td class="px-2 py-2 text-xs"><span class="text-red-600 font-semibold">-</span></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-sm text-gray-500 mt-4">Showing 100 of 50,000 total records</p>
+        </div>
+        
+    </main>
+    
+    <footer class="bg-gray-800 text-white py-6 no-print">
+        <div class="container mx-auto px-4 text-center">
+            <p>RDC Fill Rate Analysis - Generated by Code Puppy</p>
+            <p class="text-sm text-gray-400 mt-2">Data Source: rdc_analysis_results.json</p>
+        </div>
+    </footer>
+    
+    <script>
+        // Miss Reason Chart
+        const missCtx = document.getElementById('miss-reason-chart').getContext('2d');
+        new Chart(missCtx, {
+            type: 'doughnut',
+            data: {
+                labels: ["RDC WORKLOAD NOT COMPLETE", "RECEIPT TIMING", "DC OPS"],
+                datasets: [{
+                    data: [35092, 14086, 822],
+                    backgroundColor: ['#3B82F6', '#FCD34D', '#EF4444', '#10B981', '#9CA3AF']
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom'
+                    }
+                }
+            }
+        });
+        
+        // GHD Type Chart
+        const ghdCtx = document.getElementById('ghd-type-chart').getContext('2d');
+        new Chart(ghdCtx, {
+            type: 'bar',
+            data: {
+                labels: ["CONVEYABLE", "BREAKPACK", "NON-CONVEYABLE"],
+                datasets: [{
+                    label: 'Count',
+                    data: [13071, 34721, 2208],
+                    backgroundColor: '#3B82F6'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: false
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true
+                    }
+                }
+            }
+        });
+    </script>
+    
+</body>
+</html>
