@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RDC Fill Rate Dashboard - DC 6070</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'walmart-blue': {
+                            10: '#e6f0ff',
+                            50: '#b3d1ff',
+                            100: '#0053e2',
+                            110: '#0047c7',
+                            130: '#002f85',
+                        },
+                        'walmart-spark': {
+                            10: '#fff7e6',
+                            100: '#ffc220',
+                            140: '#995213',
+                        },
+                        'walmart-gray': {
+                            5: '#fafafa',
+                            10: '#f5f5f5',
+                            50: '#e0e0e0',
+                            100: '#bebebe',
+                            160: '#3d3d3d',
+                        },
+                        'walmart-red': {
+                            10: '#ffe6e6',
+                            100: '#ea1100',
+                        },
+                        'walmart-green': {
+                            10: '#e6f5e6',
+                            100: '#2a8703',
+                        },
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- HTMX -->
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
+    
+    <!-- Custom styles -->
+    <style>
+        .chart-container {
+            position: relative;
+            height: 300px;
+            margin-bottom: 2rem;
+        }
+        .stat-card {
+            transition: all 0.3s ease;
+        }
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="bg-walmart-gray-5">
+    
+    <!-- Header -->
+    <header class="bg-walmart-blue-100 text-white shadow-lg">
+        <div class="container mx-auto px-4 py-6">
+            <h1 class="text-3xl font-bold">🐶 RDC Fill Rate Dashboard</h1>
+            <p class="text-walmart-blue-10 mt-2">DC 6070 - End2End Fill Rate Exception Analysis</p>
+        </div>
+    </header>
+    
+    <main class="container mx-auto px-4 py-8">
+        
+        <!-- Data Source Selection -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <h2 class="text-2xl font-bold text-walmart-gray-160 mb-4">📊 Data Source</h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                
+                <!-- GDP Integration -->
+                {% if has_gdp_client %}
+                <div class="border-2 border-walmart-blue-100 rounded-lg p-4">
+                    <h3 class="font-bold text-lg mb-3 text-walmart-blue-100">🌐 Fetch from GDP</h3>
+                    <form id="gdp-form" hx-post="/api/fetch-gdp" hx-target="#dashboard-content" hx-indicator="#loading">
+                        <div class="space-y-3">
+                            <div>
+                                <label class="block text-sm font-medium text-walmart-gray-160 mb-1">Start Date</label>
+                                <input type="date" name="start_date" required 
+                                    class="w-full px-3 py-2 border border-walmart-gray-50 rounded-md focus:ring-2 focus:ring-walmart-blue-100 focus:border-transparent">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-walmart-gray-160 mb-1">End Date</label>
+                                <input type="date" name="end_date" required
+                                    class="w-full px-3 py-2 border border-walmart-gray-50 rounded-md focus:ring-2 focus:ring-walmart-blue-100 focus:border-transparent">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-walmart-gray-160 mb-1">DC Number</label>
+                                <input type="number" name="dc_number" value="6070"
+                                    class="w-full px-3 py-2 border border-walmart-gray-50 rounded-md focus:ring-2 focus:ring-walmart-blue-100 focus:border-transparent">
+                            </div>
+                            <button type="submit" 
+                                class="w-full bg-walmart-blue-100 text-white py-2 px-4 rounded-md hover:bg-walmart-blue-110 transition-colors font-semibold">
+                                🚀 Fetch Data
+                            </button>
+                        </div>
+                    </form>
+                </div>
+                {% else %}
+                <div class="border-2 border-walmart-gray-100 rounded-lg p-4 bg-walmart-gray-10">
+                    <h3 class="font-bold text-lg mb-3 text-walmart-gray-100">🌐 GDP Integration</h3>
+                    <p class="text-walmart-gray-160 text-sm mb-2">Not configured. Set SECTOKEN in .env file to enable.</p>
+                    <p class="text-xs text-walmart-gray-100">You can still upload CSV files manually.</p>
+                </div>
+                {% endif %}
+                
+                <!-- CSV Upload -->
+                <div class="border-2 border-walmart-spark-100 rounded-lg p-4">
+                    <h3 class="font-bold text-lg mb-3 text-walmart-spark-140">📁 Upload CSV</h3>
+                    <form id="csv-form" hx-post="/api/upload-csv" hx-encoding="multipart/form-data" hx-target="#dashboard-content" hx-indicator="#loading">
+                        <div class="space-y-3">
+                            <div>
+                                <label class="block text-sm font-medium text-walmart-gray-160 mb-1">Select CSV File</label>
+                                <input type="file" name="file" accept=".csv" required
+                                    class="w-full px-3 py-2 border border-walmart-gray-50 rounded-md focus:ring-2 focus:ring-walmart-spark-100 focus:border-transparent">
+                            </div>
+                            <button type="submit"
+                                class="w-full bg-walmart-spark-100 text-walmart-gray-160 py-2 px-4 rounded-md hover:bg-walmart-spark-140 hover:text-white transition-colors font-semibold">
+                                📤 Upload & Analyze
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            
+            <!-- Filters -->
+            <div class="mt-6 pt-6 border-t border-walmart-gray-50">
+                <h3 class="font-bold text-lg mb-3 text-walmart-gray-160">🔍 Filters</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4" id="filters">
+                    <div>
+                        <label class="block text-sm font-medium text-walmart-gray-160 mb-1">GHD Type</label>
+                        <select name="ghd_type" form="gdp-form" 
+                            class="w-full px-3 py-2 border border-walmart-gray-50 rounded-md focus:ring-2 focus:ring-walmart-blue-100">
+                            <option value="">All Types</option>
+                            <option value="BREAKPACK">Breakpack</option>
+                            <option value="CONVEYABLE">Conveyable</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-walmart-gray-160 mb-1">Miss Reason</label>
+                        <select name="miss_reason" form="gdp-form"
+                            class="w-full px-3 py-2 border border-walmart-gray-50 rounded-md focus:ring-2 focus:ring-walmart-blue-100">
+                            <option value="">All Reasons</option>
+                            <option value="DC OPS">DC OPS</option>
+                            <option value="RDC WORKLOAD NOT COMPLETE">RDC Workload Not Complete</option>
+                            <option value="RECEIPT TIMING">Receipt Timing</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-walmart-gray-160 mb-1">Miss Sub Reason</label>
+                        <select name="miss_sub_reason" form="gdp-form"
+                            class="w-full px-3 py-2 border border-walmart-gray-50 rounded-md focus:ring-2 focus:ring-walmart-blue-100">
+                            <option value="">All Sub Reasons</option>
+                            <option value="Frozen Slot">Frozen Slot</option>
+                            <option value="RDC Voids">RDC Voids</option>
+                            <option value="RDC WORKLOAD NOT COMPLETE">RDC Workload Not Complete</option>
+                            <option value="Putaway SLA">Putaway SLA</option>
+                            <option value="Unload SLA Drop">Unload SLA Drop</option>
+                            <option value="Unload SLA Live">Unload SLA Live</option>
+                        </select>
+                    </div>
+                </div>
+                <!-- Also add filters to CSV form -->
+                <input type="hidden" name="ghd_type" form="csv-form" value="">
+                <input type="hidden" name="miss_reason" form="csv-form" value="">
+                <input type="hidden" name="miss_sub_reason" form="csv-form" value="">
+            </div>
+        </div>
+        
+        <!-- Loading Indicator -->
+        <div id="loading" class="htmx-indicator fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div class="bg-white rounded-lg p-8 text-center">
+                <div class="animate-spin rounded-full h-16 w-16 border-b-4 border-walmart-blue-100 mx-auto mb-4"></div>
+                <p class="text-walmart-gray-160 font-semibold">Loading data...</p>
+            </div>
+        </div>
+        
+        <!-- Dashboard Content -->
+        <div id="dashboard-content">
+            <div class="bg-walmart-blue-10 border-2 border-walmart-blue-100 rounded-lg p-8 text-center">
+                <p class="text-walmart-gray-160 text-lg">👆 Select a data source above to get started!</p>
+            </div>
+        </div>
+        
+    </main>
+    
+    <!-- Footer -->
+    <footer class="bg-walmart-gray-160 text-white mt-12 py-6">
+        <div class="container mx-auto px-4 text-center">
+            <p>Built with 🐶💙 by Code Puppy | Walmart DC 6070</p>
+        </div>
+    </footer>
+    
+    <script>
+        // Sync filter values between forms
+        document.querySelectorAll('select[name="ghd_type"], select[name="miss_reason"], select[name="miss_sub_reason"]').forEach(select => {
+            select.addEventListener('change', (e) => {
+                const name = e.target.name;
+                const value = e.target.value;
+                
+                // Update CSV form hidden inputs
+                const csvInput = document.querySelector(`input[name="${name}"][form="csv-form"]`);
+                if (csvInput) {
+                    csvInput.value = value;
+                }
+            });
+        });
+        
+        // Set default dates to current week
+        const today = new Date();
+        const monday = new Date(today);
+        monday.setDate(today.getDate() - today.getDay() + 1);
+        const sunday = new Date(monday);
+        sunday.setDate(monday.getDate() + 6);
+        
+        const startInput = document.querySelector('input[name="start_date"]');
+        const endInput = document.querySelector('input[name="end_date"]');
+        
+        if (startInput) {
+            startInput.value = monday.toISOString().split('T')[0];
+        }
+        if (endInput) {
+            endInput.value = sunday.toISOString().split('T')[0];
+        }
+    </script>
+    
+</body>
+</html>

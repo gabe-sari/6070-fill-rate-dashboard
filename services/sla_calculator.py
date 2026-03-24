@@ -1,0 +1,264 @@
+"""SLA Calculator for RDC Fill Rate metrics."""
+from datetime import datetime
+from typing import Optional, List
+import pandas as pd
+from models.schemas import FillRateRecord, SLASummary, MissReasonBreakdown
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+class SLACalculator:
+    """Calculate SLA metrics for fill rate data."""
+    
+    # SLA thresholds in hours
+    UNLOAD_SLA_DROP_HOURS = 48
+    UNLOAD_SLA_LIVE_HOURS = 4
+    PUTAWAY_SLA_HOURS = 8
+    
+    @staticmethod
+    def parse_timestamp(ts: Optional[str]) -> Optional[datetime]:
+        """Parse timestamp string to datetime object.
+        
+        Args:
+            ts: Timestamp string in format 'MM/DD/YYYY HH:MM' or None
+        
+        Returns:
+            Parsed datetime or None
+        """
+        if not ts or pd.isna(ts):
+            return None
+        
+        try:
+            # Handle format: '3/18/2026 18:18'
+            return datetime.strptime(ts, "%m/%d/%Y %H:%M")
+        except ValueError:
+            try:
+                # Try alternative format
+                return datetime.strptime(ts, "%Y-%m-%d %H:%M:%S")
+            except ValueError:
+                logger.warning(f"Could not parse timestamp: {ts}")
+                return None
+    
+    @staticmethod
+    def calculate_hours_diff(
+        start: Optional[datetime],
+        end: Optional[datetime]
+    ) -> Optional[float]:
+        """Calculate hours difference between two timestamps.
+        
+        Args:
+            start: Start timestamp
+            end: End timestamp
+        
+        Returns:
+            Hours difference or None if either timestamp is None
+        """
+        if not start or not end:
+            return None
+        
+        diff = end - start
+        return diff.total_seconds() / 3600  # Convert to hours
+    
+    def process_record(self, row: dict) -> FillRateRecord:
+        """Process a single row and calculate SLA metrics.
+        
+        Args:
+            row: Dictionary containing row data
+        
+        Returns:
+            Processed FillRateRecord with calculated metrics
+        """
+        # Parse timestamps
+        gate_in = self.parse_timestamp(row.get("Del Gate In Timestamp"))
+        receiving = self.parse_timestamp(row.get("Receiving Timestamp"))
+        putaway = self.parse_timestamp(row.get("Putaway Timestamp"))
+        
+        # Calculate time gaps
+        gate_to_receiving_hours = self.calculate_hours_diff(gate_in, receiving)
+        receiving_to_putaway_hours = self.calculate_hours_diff(receiving, putaway)
+        
+        # Determine SLA misses
+        unload_sla_drop_miss = False
+        unload_sla_live_miss = False
+        putaway_sla_miss = False
+        putaway_sla_hours_over = None
+        
+        # Check Unload SLA based on delivery type
+        delivery_type = row.get("Delivery Type Code", "")
+        if gate_to_receiving_hours:
+            if delivery_type == "DROP":
+                # Drop: must be unloaded within 48 hours
+                unload_sla_drop_miss = gate_to_receiving_hours > self.UNLOAD_SLA_DROP_HOURS
+            elif delivery_type == "LIVE":
+                # Live: must be unloaded within 4 hours
+                unload_sla_live_miss = gate_to_receiving_hours > self.UNLOAD_SLA_LIVE_HOURS
+        
+        # Check Putaway SLA
+        if receiving_to_putaway_hours:
+            if receiving_to_putaway_hours > self.PUTAWAY_SLA_HOURS:
+                putaway_sla_miss = True
+                putaway_sla_hours_over = receiving_to_putaway_hours - self.PUTAWAY_SLA_HOURS
+        
+        return FillRateRecord(
+            review_date=str(row.get("Review Date", "")),
+            item_number=str(row.get("Item Number", "")),
+            item_description=str(row.get("Item Description", "")),
+            obsl_miss=int(row.get("OBSL Miss", 0)),
+            miss_reason=row.get("Miss Reason"),
+            miss_sub_reason=row.get("Miss Sub Reason"),
+            ghd_type=row.get("GHD Type CD"),
+            receiving_timestamp=row.get("Receiving Timestamp"),
+            gate_in_timestamp=row.get("Del Gate In Timestamp"),
+            putaway_timestamp=row.get("Putaway Timestamp"),
+            delivery_type=delivery_type,
+            gate_to_receiving_hours=gate_to_receiving_hours,
+            receiving_to_putaway_hours=receiving_to_putaway_hours,
+            unload_sla_drop_miss=unload_sla_drop_miss,
+            unload_sla_live_miss=unload_sla_live_miss,
+            putaway_sla_miss=putaway_sla_miss,
+            putaway_sla_hours_over=putaway_sla_hours_over
+        )
+    
+    def calculate_summary(
+        self,
+        records: List[FillRateRecord]
+    ) -> SLASummary:
+        """Calculate summary statistics from records.
+        
+        Args:
+            records: List of processed fill rate records
+        
+        Returns:
+            SLASummary with aggregated metrics
+        """
+        if not records:
+            return SLASummary(
+                total_records=0,
+                total_misses=0,
+                unload_sla_drop_count=0,
+                unload_sla_live_count=0,
+                avg_gate_to_receiving_hours=None,
+                putaway_sla_miss_count=0,
+                avg_putaway_sla_hours_over=None,
+                avg_receiving_to_putaway_hours=None,
+                rdc_workload_count=0,
+                avg_rdc_workload_hours_missed=None,
+                dc_ops_count=0,
+                receipt_timing_count=0
+            )
+        
+        total_records = len(records)
+        total_misses = sum(r.obsl_miss for r in records)
+        
+        # Count SLA misses
+        unload_sla_drop_count = sum(1 for r in records if r.unload_sla_drop_miss)
+        unload_sla_live_count = sum(1 for r in records if r.unload_sla_live_miss)
+        putaway_sla_miss_count = sum(1 for r in records if r.putaway_sla_miss)
+        
+        # Calculate averages
+        gate_to_receiving_times = [
+            r.gate_to_receiving_hours for r in records 
+            if r.gate_to_receiving_hours is not None
+        ]
+        avg_gate_to_receiving = (
+            sum(gate_to_receiving_times) / len(gate_to_receiving_times)
+            if gate_to_receiving_times else None
+        )
+        
+        receiving_to_putaway_times = [
+            r.receiving_to_putaway_hours for r in records
+            if r.receiving_to_putaway_hours is not None
+        ]
+        avg_receiving_to_putaway = (
+            sum(receiving_to_putaway_times) / len(receiving_to_putaway_times)
+            if receiving_to_putaway_times else None
+        )
+        
+        putaway_hours_over = [
+            r.putaway_sla_hours_over for r in records
+            if r.putaway_sla_hours_over is not None
+        ]
+        avg_putaway_hours_over = (
+            sum(putaway_hours_over) / len(putaway_hours_over)
+            if putaway_hours_over else None
+        )
+        
+        # Count by miss reason categories
+        rdc_workload_count = sum(
+            1 for r in records 
+            if r.miss_reason == "RDC WORKLOAD NOT COMPLETE"
+        )
+        
+        # For RDC Workload, the "hours missed" is the receiving to putaway time
+        # if putaway exists, otherwise it's ongoing
+        rdc_workload_times = [
+            r.receiving_to_putaway_hours for r in records
+            if r.miss_reason == "RDC WORKLOAD NOT COMPLETE" 
+            and r.receiving_to_putaway_hours is not None
+        ]
+        avg_rdc_workload_hours = (
+            sum(rdc_workload_times) / len(rdc_workload_times)
+            if rdc_workload_times else None
+        )
+        
+        dc_ops_count = sum(
+            1 for r in records
+            if r.miss_reason == "DC OPS"
+        )
+        
+        receipt_timing_count = sum(
+            1 for r in records
+            if r.miss_reason == "RECEIPT TIMING"
+        )
+        
+        return SLASummary(
+            total_records=total_records,
+            total_misses=total_misses,
+            unload_sla_drop_count=unload_sla_drop_count,
+            unload_sla_live_count=unload_sla_live_count,
+            avg_gate_to_receiving_hours=avg_gate_to_receiving,
+            putaway_sla_miss_count=putaway_sla_miss_count,
+            avg_putaway_sla_hours_over=avg_putaway_hours_over,
+            avg_receiving_to_putaway_hours=avg_receiving_to_putaway,
+            rdc_workload_count=rdc_workload_count,
+            avg_rdc_workload_hours_missed=avg_rdc_workload_hours,
+            dc_ops_count=dc_ops_count,
+            receipt_timing_count=receipt_timing_count
+        )
+    
+    def get_miss_reason_breakdown(
+        self,
+        records: List[FillRateRecord]
+    ) -> List[MissReasonBreakdown]:
+        """Get breakdown of misses by reason.
+        
+        Args:
+            records: List of fill rate records
+        
+        Returns:
+            List of MissReasonBreakdown objects
+        """
+        if not records:
+            return []
+        
+        # Count by miss reason
+        reason_counts = {}
+        for record in records:
+            reason = record.miss_reason or "Unknown"
+            reason_counts[reason] = reason_counts.get(reason, 0) + 1
+        
+        total = len(records)
+        
+        return [
+            MissReasonBreakdown(
+                reason=reason,
+                count=count,
+                percentage=round((count / total) * 100, 2)
+            )
+            for reason, count in sorted(
+                reason_counts.items(),
+                key=lambda x: x[1],
+                reverse=True
+            )
+        ]

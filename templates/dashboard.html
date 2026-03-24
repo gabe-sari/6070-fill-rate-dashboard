@@ -1,0 +1,255 @@
+<!-- Dashboard Results Template -->
+<div class="space-y-8">
+    
+    <!-- Summary Statistics -->
+    <div class="bg-white rounded-lg shadow-md p-6">
+        <h2 class="text-2xl font-bold text-walmart-gray-160 mb-6">📊 Summary Statistics</h2>
+        
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <!-- Total Records -->
+            <div class="stat-card bg-walmart-blue-10 border border-walmart-blue-100 rounded-lg p-4">
+                <div class="text-walmart-blue-100 text-sm font-semibold uppercase">Total Records</div>
+                <div class="text-3xl font-bold text-walmart-gray-160 mt-2" id="stat-total-records">-</div>
+            </div>
+            
+            <!-- Total Misses -->
+            <div class="stat-card bg-walmart-red-10 border border-walmart-red-100 rounded-lg p-4">
+                <div class="text-walmart-red-100 text-sm font-semibold uppercase">Total Misses</div>
+                <div class="text-3xl font-bold text-walmart-gray-160 mt-2" id="stat-total-misses">-</div>
+            </div>
+            
+            <!-- Unload SLA Drop -->
+            <div class="stat-card bg-walmart-spark-10 border border-walmart-spark-140 rounded-lg p-4">
+                <div class="text-walmart-spark-140 text-sm font-semibold uppercase">Unload SLA Drop</div>
+                <div class="text-3xl font-bold text-walmart-gray-160 mt-2" id="stat-unload-drop">-</div>
+                <div class="text-xs text-walmart-gray-100 mt-1">&gt;48hrs</div>
+            </div>
+            
+            <!-- Unload SLA Live -->
+            <div class="stat-card bg-walmart-spark-10 border border-walmart-spark-140 rounded-lg p-4">
+                <div class="text-walmart-spark-140 text-sm font-semibold uppercase">Unload SLA Live</div>
+                <div class="text-3xl font-bold text-walmart-gray-160 mt-2" id="stat-unload-live">-</div>
+                <div class="text-xs text-walmart-gray-100 mt-1">&gt;4hrs</div>
+            </div>
+            
+            <!-- Putaway SLA Miss -->
+            <div class="stat-card bg-walmart-red-10 border border-walmart-red-100 rounded-lg p-4">
+                <div class="text-walmart-red-100 text-sm font-semibold uppercase">Putaway SLA Miss</div>
+                <div class="text-3xl font-bold text-walmart-gray-160 mt-2" id="stat-putaway-miss">-</div>
+                <div class="text-xs text-walmart-gray-100 mt-1">&gt;8hrs</div>
+            </div>
+            
+            <!-- Avg Gate to Receiving -->
+            <div class="stat-card bg-walmart-blue-10 border border-walmart-blue-100 rounded-lg p-4">
+                <div class="mart-blue-100 text-sm font-semibold uppercase">Avg Gate→Receiving</div>
+                <div class="text-3xl font-bold text-walmart-gray-160 mt-2" id="stat-avg-gate">-</div>
+                <div class="text-xs text-walmart-gray-100 mt-1">hours</div>
+            </div>
+            
+            <!-- Avg Putaway Over SLA -->
+            <div class="stat-card bg-walmart-red-10 border border-walmart-red-100 rounded-lg p-4">
+                <div class="text-walmart-red-100 text-sm font-semibold uppercase">Avg Putaway Over</div>
+                <div class="text-3xl font-bold text-walmart-gray-160 mt-2" id="stat-avg-putaway-over">-</div>
+                <div class="text-xs text-walmart-gray-100 mt-1">hours over 8hr SLA</div>
+            </div>
+            
+            <!-- RDC Workload -->
+            <div class="stat-card bg-walmart-green-10 border border-walmart-green-100 rounded-lg p-4">
+                <div class="text-walmart-green-100 text-sm font-semibold uppercase">RDC Workload Miss</div>
+                <div class="text-3xl font-bold text-walmart-gray-160 mt-2" id="stat-rdc-workload">-</div>
+                <div class="text-xs text-walmart-gray-100 mt-1" id="stat-rdc-workload-avg">-</div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Charts -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Miss Reason Breakdown -->
+        <div class="bg-white rounded-lg shadow-md p-6">
+            <h3 class="text-xl font-bold text-walmart-gray-160 mb-4">📊 Miss Reason Breakdown</h3>
+            <div style="height: 300px;">
+                <canvas id="miss-reason-chart"></canvas>
+            </div>
+        </div>
+        
+        <!-- GHD Type Breakdown -->
+        <div class="bg-white rounded-lg shadow-md p-6">
+            <h3 class="text-xl font-bold text-walmart-gray-160 mb-4">📦 GHD Type Distribution</h3>
+            <div style="height: 300px;">
+                <canvas id="ghd-type-chart"></canvas>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Detailed Table -->
+    <div class="bg-white rounded-lg shadow-md p-6">
+        <h3 class="text-xl font-bold text-walmart-gray-160 mb-4">📝 Detailed Records</h3>
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-walmart-gray-50" id="records-table">
+                <thead class="bg-walmart-gray-10">
+                    <tr>
+                        <th class="px-3 py-3 text-left text-xs font-medium text-walmart-gray-160 uppercase tracking-wider">Review Date</th>
+                        <th class="px-3 py-3 text-left text-xs font-medium text-walmart-gray-160 uppercase tracking-wider">Item #</th>
+                        <th class="px-3 py-3 text-left text-xs font-medium text-walmart-gray-160 uppercase tracking-wider">Description</th>
+                        <th class="px-3 py-3 text-left text-xs font-medium text-walmart-gray-160 uppercase tracking-wider">OBSL Miss</th>
+                        <th class="px-3 py-3 text-left text-xs font-medium text-walmart-gray-160 uppercase tracking-wider">Miss Reason</th>
+                        <th class="px-3 py-3 text-left text-xs font-medium text-walmart-gray-160 uppercase tracking-wider">GHD Type</th>
+                        <th class="px-3 py-3 text-left text-xs font-medium text-walmart-gray-160 uppercase tracking-wider">Gate→Rcv (hrs)</th>
+                        <th class="px-3 py-3 text-left text-xs font-medium text-walmart-gray-160 uppercase tracking-wider">Rcv→Put (hrs)</th>
+                        <th class="px-3 py-3 text-left text-xs font-medium text-walmart-gray-160 uppercase tracking-wider">SLA Flags</th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white divide-y divide-walmart-gray-50" id="table-body">
+                    <!-- Rows will be inserted here -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+</div>
+
+<script>
+    // Dashboard data from server
+    const dashboardData = {{ data | tojson }};
+    
+    // Initialize dashboard immediately
+    (function() {
+        // Function to render dashboard
+        window.renderDashboard = function(data) {
+            const summary = data.summary;
+            const records = data.records;
+            const missBreakdown = data.miss_reason_breakdown;
+            const ghdBreakdown = data.ghd_type_breakdown;
+            
+            // Update statistics
+            document.getElementById('stat-total-records').textContent = summary.total_records.toLocaleString();
+            document.getElementById('stat-total-misses').textContent = summary.total_misses.toLocaleString();
+            document.getElementById('stat-unload-drop').textContent = summary.unload_sla_drop_count.toLocaleString();
+            document.getElementById('stat-unload-live').textContent = summary.unload_sla_live_count.toLocaleString();
+            document.getElementById('stat-putaway-miss').textContent = summary.putaway_sla_miss_count.toLocaleString();
+            
+            const avgGate = summary.avg_gate_to_receiving_hours;
+            document.getElementById('stat-avg-gate').textContent = avgGate ? avgGate.toFixed(1) : 'N/A';
+            
+            const avgPutawayOver = summary.avg_putaway_sla_hours_over;
+            document.getElementById('stat-avg-putaway-over').textContent = avgPutawayOver ? avgPutawayOver.toFixed(1) : 'N/A';
+            
+            document.getElementById('stat-rdc-workload').textContent = summary.rdc_workload_count.toLocaleString();
+            const rdcAvg = summary.avg_rdc_workload_hours_missed;
+            document.getElementById('stat-rdc-workload-avg').textContent = rdcAvg ? `Avg: ${rdcAvg.toFixed(1)} hrs` : '';
+            
+            // Render Miss Reason Chart
+            const missCtx = document.getElementById('miss-reason-chart').getContext('2d');
+            new Chart(missCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: missBreakdown.map(m => m.reason),
+                    datasets: [{
+                        data: missBreakdown.map(m => m.count),
+                        backgroundColor: [
+                            '#0053e2', // walmart-blue-100
+                            '#ffc220', // walmart-spark-100
+                            '#ea1100', // walmart-red-100
+                            '#2a8703', // walmart-green-100
+                            '#bebebe', // walmart-gray-100
+                        ]
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+            
+            // Render GHD Type Chart
+            const ghdCtx = document.getElementById('ghd-type-chart').getContext('2d');
+            const ghdLabels = Object.keys(ghdBreakdown);
+            const ghdData = Object.values(ghdBreakdown);
+            
+            new Chart(ghdCtx, {
+                type: 'bar',
+                data: {
+                    labels: ghdLabels,
+                    datasets: [{
+                        label: 'Count',
+                        data: ghdData,
+                        backgroundColor: '#0053e2'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+            
+            // Render table rows
+            const tbody = document.getElementById('table-body');
+            tbody.innerHTML = '';
+            
+            records.slice(0, 100).forEach(record => {
+                const row = document.createElement('tr');
+                row.className = 'hover:bg-walmart-gray-5';
+                
+                const slaFlags = [];
+                if (record.unload_sla_drop_miss) slaFlags.push('Drop');
+                if (record.unload_sla_live_miss) slaFlags.push('Live');
+                if (record.putaway_sla_miss) slaFlags.push('Putaway');
+                
+                row.innerHTML = `
+                    <td class="px-3 py-2 text-sm text-walmart-gray-160">${record.review_date}</td>
+                    <td class="px-3 py-2 text-sm text-walmart-gray-160">${record.item_number}</td>
+                    <td class="px-3 py-2 text-sm text-walmart-gray-160 max-w-xs truncate" title="${record.item_description}">${record.item_description}</td>
+                    <td class="px-3 py-2 text-sm text-walmart-gray-160">${record.obsl_miss}</td>
+                    <td class="px-3 py-2 text-sm text-walmart-gray-160">${record.miss_reason || 'N/A'}</td>
+                    <td class="px-3 py-2 text-sm">
+                        <span class="px-2 py-1 text-xs rounded ${record.ghd_type === 'BREAKPACK' ? 'bg-walmart-spark-10 text-walmart-spark-140' : 'bg-walmart-blue-10 text-walmart-blue-100'}">
+                            ${record.ghd_type || 'N/A'}
+                        </span>
+                    </td>
+                    <td class="px-3 py-2 text-sm text-walmart-gray-160">
+                        ${record.gate_to_receiving_hours ? record.gate_to_receiving_hours.toFixed(1) : 'N/A'}
+                    </td>
+                    <td class="px-3 py-2 text-sm text-walmart-gray-160">
+                        ${record.receiving_to_putaway_hours ? record.receiving_to_putaway_hours.toFixed(1) : 'N/A'}
+                    </td>
+                    <td class="px-3 py-2 text-sm">
+                        ${slaFlags.length > 0 ? 
+                            slaFlags.map(flag => `<span class="inline-block px-2 py-1 text-xs bg-walmart-red-10 text-walmart-red-100 rounded mr-1">${flag}</span>`).join('') : 
+                            '<span class="text-walmart-gray-100">-</span>'
+                        }
+                    </td>
+                `;
+                
+                tbody.appendChild(row);
+            });
+            
+            if (records.length > 100) {
+                const moreRow = document.createElement('tr');
+                moreRow.innerHTML = `
+                    <td colspan="9" class="px-3 py-4 text-center text-sm text-walmart-gray-100">
+                        Showing first 100 of ${records.length} records
+                    </td>
+                `;
+                tbody.appendChild(moreRow);
+            }
+        };
+        
+        // Render dashboard with data
+        renderDashboard(dashboardData);
+    })();
+</script>
