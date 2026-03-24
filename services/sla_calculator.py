@@ -60,61 +60,67 @@ class SLACalculator:
         diff = end - start
         return diff.total_seconds() / 3600  # Convert to hours
     
+    # Canonical Miss Sub Reason values from GDP (column AM)
+    SUB_REASON_PUTAWAY = "PUTAWAY SLA"
+    SUB_REASON_UNLOAD_DROP = "UNLOAD SLA DROP"
+    SUB_REASON_UNLOAD_LIVE = "UNLOAD SLA LIVE"
+
     def process_record(self, row: dict) -> FillRateRecord:
         """Process a single row and calculate SLA metrics.
-        
+
+        SLA miss flags come directly from GDP's Miss Sub Reason column (AM)
+        so our counts always match what GDP reports.
+        Timestamps are still used for timing averages only.
+
         Args:
             row: Dictionary containing row data
-        
+
         Returns:
             Processed FillRateRecord with calculated metrics
         """
         import pandas as pd
-        
-        # Helper to clean null values
+
         def clean_value(val):
-            if pd.isna(val) or val is None:
+            if val is None:
                 return None
+            try:
+                if pd.isna(val):
+                    return None
+            except (TypeError, ValueError):
+                pass
             return str(val) if not isinstance(val, str) else val
-        
-        # Parse timestamps
-        gate_in = self.parse_timestamp(clean_value(row.get("Del Gate In Timestamp")))
+
+        # --- Timestamps (used for timing averages) ---
+        gate_in   = self.parse_timestamp(clean_value(row.get("Del Gate In Timestamp")))
         receiving = self.parse_timestamp(clean_value(row.get("Receiving Timestamp")))
-        putaway = self.parse_timestamp(clean_value(row.get("Putaway Timestamp")))
-        
-        # Calculate time gaps
-        gate_to_receiving_hours = self.calculate_hours_diff(gate_in, receiving)
+        putaway   = self.parse_timestamp(clean_value(row.get("Putaway Timestamp")))
+
+        gate_to_receiving_hours    = self.calculate_hours_diff(gate_in, receiving)
         receiving_to_putaway_hours = self.calculate_hours_diff(receiving, putaway)
-        
-        # Determine SLA misses
-        unload_sla_drop_miss = False
-        unload_sla_live_miss = False
-        putaway_sla_miss = False
+
+        # --- SLA miss flags driven by GDP's Miss Sub Reason (column AM) ---
+        miss_sub_reason = clean_value(row.get("Miss Sub Reason")) or ""
+        sub_upper = miss_sub_reason.upper().strip()
+
+        unload_sla_drop_miss = sub_upper == self.SUB_REASON_UNLOAD_DROP
+        unload_sla_live_miss = sub_upper == self.SUB_REASON_UNLOAD_LIVE
+        putaway_sla_miss     = sub_upper == self.SUB_REASON_PUTAWAY
+
+        # Hours over the 8-hr Putaway SLA (still timestamp-based, for avg calc)
         putaway_sla_hours_over = None
-        
-        # Check Unload SLA based on delivery type
+        if putaway_sla_miss and receiving_to_putaway_hours is not None:
+            over = receiving_to_putaway_hours - self.PUTAWAY_SLA_HOURS
+            putaway_sla_hours_over = over if over > 0 else None
+
         delivery_type = clean_value(row.get("Delivery Type Code"))
-        if gate_to_receiving_hours:
-            if delivery_type == "DROP":
-                # Drop: must be unloaded within 48 hours
-                unload_sla_drop_miss = gate_to_receiving_hours > self.UNLOAD_SLA_DROP_HOURS
-            elif delivery_type == "LIVE":
-                # Live: must be unloaded within 4 hours
-                unload_sla_live_miss = gate_to_receiving_hours > self.UNLOAD_SLA_LIVE_HOURS
-        
-        # Check Putaway SLA
-        if receiving_to_putaway_hours:
-            if receiving_to_putaway_hours > self.PUTAWAY_SLA_HOURS:
-                putaway_sla_miss = True
-                putaway_sla_hours_over = receiving_to_putaway_hours - self.PUTAWAY_SLA_HOURS
-        
+
         return FillRateRecord(
             review_date=str(row.get("Review Date", "")),
             item_number=str(row.get("Item Number", "")),
             item_description=str(row.get("Item Description", "")),
-            obsl_miss=int(row.get("OBSL Miss", 0)),
+            obsl_miss=int(row.get("OBSL Miss", 0) or 0),
             miss_reason=clean_value(row.get("Miss Reason")),
-            miss_sub_reason=clean_value(row.get("Miss Sub Reason")),
+            miss_sub_reason=miss_sub_reason or None,
             ghd_type=clean_value(row.get("GHD Type CD")),
             receiving_timestamp=clean_value(row.get("Receiving Timestamp")),
             gate_in_timestamp=clean_value(row.get("Del Gate In Timestamp")),
@@ -125,7 +131,7 @@ class SLACalculator:
             unload_sla_drop_miss=unload_sla_drop_miss,
             unload_sla_live_miss=unload_sla_live_miss,
             putaway_sla_miss=putaway_sla_miss,
-            putaway_sla_hours_over=putaway_sla_hours_over
+            putaway_sla_hours_over=putaway_sla_hours_over,
         )
     
     def calculate_summary(
