@@ -61,6 +61,18 @@ async def root(request: Request):
     )
 
 
+@app.get("/test", response_class=HTMLResponse)
+async def test_page(request: Request):
+    """Test page for debugging file upload."""
+    return templates.TemplateResponse("test.html", {"request": request})
+
+
+@app.get("/simple", response_class=HTMLResponse)
+async def simple_page(request: Request):
+    """Super simple upload page."""
+    return templates.TemplateResponse("simple.html", {"request": request})
+
+
 @app.post("/api/upload-csv", response_class=HTMLResponse)
 async def upload_csv(
     request: Request,

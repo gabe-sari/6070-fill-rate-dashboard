@@ -69,10 +69,18 @@ class SLACalculator:
         Returns:
             Processed FillRateRecord with calculated metrics
         """
+        import pandas as pd
+        
+        # Helper to clean null values
+        def clean_value(val):
+            if pd.isna(val) or val is None:
+                return None
+            return str(val) if not isinstance(val, str) else val
+        
         # Parse timestamps
-        gate_in = self.parse_timestamp(row.get("Del Gate In Timestamp"))
-        receiving = self.parse_timestamp(row.get("Receiving Timestamp"))
-        putaway = self.parse_timestamp(row.get("Putaway Timestamp"))
+        gate_in = self.parse_timestamp(clean_value(row.get("Del Gate In Timestamp")))
+        receiving = self.parse_timestamp(clean_value(row.get("Receiving Timestamp")))
+        putaway = self.parse_timestamp(clean_value(row.get("Putaway Timestamp")))
         
         # Calculate time gaps
         gate_to_receiving_hours = self.calculate_hours_diff(gate_in, receiving)
@@ -85,7 +93,7 @@ class SLACalculator:
         putaway_sla_hours_over = None
         
         # Check Unload SLA based on delivery type
-        delivery_type = row.get("Delivery Type Code", "")
+        delivery_type = clean_value(row.get("Delivery Type Code"))
         if gate_to_receiving_hours:
             if delivery_type == "DROP":
                 # Drop: must be unloaded within 48 hours
@@ -105,12 +113,12 @@ class SLACalculator:
             item_number=str(row.get("Item Number", "")),
             item_description=str(row.get("Item Description", "")),
             obsl_miss=int(row.get("OBSL Miss", 0)),
-            miss_reason=row.get("Miss Reason"),
-            miss_sub_reason=row.get("Miss Sub Reason"),
-            ghd_type=row.get("GHD Type CD"),
-            receiving_timestamp=row.get("Receiving Timestamp"),
-            gate_in_timestamp=row.get("Del Gate In Timestamp"),
-            putaway_timestamp=row.get("Putaway Timestamp"),
+            miss_reason=clean_value(row.get("Miss Reason")),
+            miss_sub_reason=clean_value(row.get("Miss Sub Reason")),
+            ghd_type=clean_value(row.get("GHD Type CD")),
+            receiving_timestamp=clean_value(row.get("Receiving Timestamp")),
+            gate_in_timestamp=clean_value(row.get("Del Gate In Timestamp")),
+            putaway_timestamp=clean_value(row.get("Putaway Timestamp")),
             delivery_type=delivery_type,
             gate_to_receiving_hours=gate_to_receiving_hours,
             receiving_to_putaway_hours=receiving_to_putaway_hours,

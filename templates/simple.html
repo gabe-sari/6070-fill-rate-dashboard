@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Upload Test</title>
+</head>
+<body style="font-family: Arial; padding: 20px; max-width: 800px; margin: 0 auto;">
+    
+    <h1>🐶 Simple CSV Upload Test</h1>
+    
+    <div style="border: 2px solid #0053e2; padding: 20px; margin: 20px 0;">
+        <h2>Upload CSV File</h2>
+        <form action="/api/upload-csv" method="post" enctype="multipart/form-data">
+            <div style="margin: 10px 0;">
+                <label>Select CSV File:</label><br>
+                <input type="file" name="file" accept=".csv" required style="margin: 10px 0; padding: 5px;">
+            </div>
+            <button type="submit" style="background: #ffc220; border: none; padding: 10px 20px; font-size: 16px; cursor: pointer; border-radius: 4px;">
+                Upload
+            </button>
+        </form>
+    </div>
+    
+    <div style="background: #f0f0f0; padding: 15px; border-radius: 5px;">
+        <h3>Instructions:</h3>
+        <ol>
+            <li>Click "Choose File" button above</li>
+            <li>Select your RDC Fill Rate CSV file</li>
+            <li>Click "Upload" button</li>
+        </ol>
+        <p><strong>CSV File Location:</strong><br>
+        <code>C:\Users\gsarina\OneDrive - Walmart Inc\Desktop\Fill Rate\Week 7\RDC Fill Rate.csv</code></p>
+    </div>
+    
+</body>
+</html>
