@@ -13,11 +13,21 @@ print("=" * 55)
 print(f"Total Exceptions  : {s.total_records:,}")
 print(f"OBSL Miss Units   : {s.total_obsl_miss_units:,}")
 print(f"Putaway SLA Misses: {s.putaway_sla_miss_count:,}")
-print(f"Unload Drop       : {s.unload_sla_drop_count:,}")
-print(f"Unload Live       : {s.unload_sla_live_count:,}")
-print(f"Avg Gate->Rcv hrs : {s.avg_gate_to_receiving_hours}")
-print(f"Avg Rcv->Putaway  : {s.avg_receiving_to_putaway_hours}")
 print(f"Avg Putaway Over  : {s.avg_putaway_sla_hours_over} hrs over 8-hr SLA")
 print(f"GHD Breakdown     : {dash.ghd_type_breakdown}")
-for m in dash.miss_reason_breakdown:
-    print(f"  {m.reason}: {m.count}")
+
+print()
+print("=" * 55)
+print("DAILY TREND")
+print("=" * 55)
+for day in dash.daily_trend:
+    print(f"  {day.date}  exceptions={day.exception_count:,}  "
+          f"OBSL miss units={day.obsl_miss_units:,}")
+
+print()
+print("=" * 55)
+print("PUTAWAY SLA BUCKETS (hrs over 8-hr deadline)")
+print("=" * 55)
+for b in dash.putaway_sla_buckets:
+    print(f"  {b.label:<12}  count={b.count:,}  "
+          f"OBSL miss units={b.obsl_miss_units:,}")

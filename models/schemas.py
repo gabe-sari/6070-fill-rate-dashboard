@@ -27,17 +27,20 @@ class FillRateRecord(BaseModel):
     miss_reason: Optional[str]
     miss_sub_reason: Optional[str]
     ghd_type: Optional[str]
+    store_number: Optional[str] = None
+    pack_type: Optional[str] = None
+    week_start_date: Optional[str] = None
+    delivery_type: Optional[str]
     receiving_timestamp: Optional[str]
     gate_in_timestamp: Optional[str]
     putaway_timestamp: Optional[str]
-    delivery_type: Optional[str]
-    
+
     # Calculated fields
     gate_to_receiving_hours: Optional[float] = None
     receiving_to_putaway_hours: Optional[float] = None
     unload_sla_drop_miss: bool = False  # >48hrs
     unload_sla_live_miss: bool = False  # >4hrs
-    putaway_sla_miss: bool = False  # >8hrs
+    putaway_sla_miss: bool = False      # >8hrs
     putaway_sla_hours_over: Optional[float] = None
 
 
@@ -73,9 +76,27 @@ class MissReasonBreakdown(BaseModel):
     percentage: float
 
 
+class DailyTrendPoint(BaseModel):
+    """OBSL Miss Units + exception record count for a single review date."""
+    date: str
+    obsl_miss_units: int
+    exception_count: int
+
+
+class PutawaySLABucket(BaseModel):
+    """Count of Putaway SLA misses within an hours-over-SLA bucket."""
+    label: str           # e.g. "0–2 hrs"
+    hours_min: float
+    hours_max: float     # use float('inf') for the last bucket
+    count: int
+    obsl_miss_units: int
+
+
 class DashboardResponse(BaseModel):
     """Complete dashboard response."""
     summary: SLASummary
     records: List[FillRateRecord]
     miss_reason_breakdown: List[MissReasonBreakdown]
     ghd_type_breakdown: dict
+    daily_trend: List[DailyTrendPoint] = []
+    putaway_sla_buckets: List[PutawaySLABucket] = []

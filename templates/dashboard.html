@@ -1,176 +1,385 @@
-<!-- RDC Fill Rate Dashboard - rendered by FastAPI / Jinja2 -->
+<!-- RDC Fill Rate Dashboard - tabs, charts, sortable table, CSV export -->
 <script>
 (function () {
-    // ── Data injected server-side ──────────────────────────────────────────
-    const D = {{ data | tojson }};
-    const S = D.summary;
-    const records   = D.records   || [];
-    const missBreak = D.miss_reason_breakdown || [];
-    const ghdBreak  = D.ghd_type_breakdown    || {};
+// ── Data ─────────────────────────────────────────────────────────────────────
+const D       = {{ data | tojson }};
+const S       = D.summary;
+const records = D.records   || [];
+const trend   = D.daily_trend || [];
+const buckets = D.putaway_sla_buckets || [];
+const missBreak = D.miss_reason_breakdown || [];
+const ghdBreak  = D.ghd_type_breakdown    || {};
 
-    // ── Helpers ────────────────────────────────────────────────────────────
-    const N  = v => v == null ? 'N/A' : v.toLocaleString();
-    const F1 = v => v == null ? 'N/A' : v.toFixed(1);
-    const esc = s => String(s ?? '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// ── Helpers ─────────────────────────────────────────────────────────────────────
+const N   = v => v == null ? 'N/A' : Number(v).toLocaleString();
+const F1  = v => v == null ? 'N/A' : Number(v).toFixed(1);
+const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const fmtDate = d => d ? d.slice(5) : '—';  // MM-DD from YYYY-MM-DD
 
-    // Bar chart (pure CSS) – returns HTML string
-    function cssBar(items, colorClass) {
-        if (!items || !items.length) return '<p class="text-sm text-gray-400">No data</p>';
-        const max = Math.max(...items.map(i => i.count || i.value || 0)) || 1;
-        return items.map(item => {
-            const val   = item.count ?? item.value ?? 0;
-            const pct   = Math.round((val / max) * 100);
-            const label = esc(item.reason ?? item.label ?? item.name ?? '');
-            return `<div class="mb-3">
-                <div class="flex justify-between text-xs mb-1">
-                    <span class="font-medium text-gray-700 truncate max-w-[70%]" title="${label}">${label}</span>
-                    <span class="font-bold text-gray-600">${val.toLocaleString()}</span>
-                </div>
-                <div class="w-full bg-gray-100 rounded-full h-4">
-                    <div class="h-4 rounded-full ${colorClass}" style="width:${pct}%"></div>
-                </div>
-            </div>`;
-        }).join('');
-    }
-
-    // Stat card HTML
-    function statCard(label, value, sub, borderColor, textColor) {
-        return `<div class="rounded-xl border-2 ${borderColor} p-4 bg-white">
-            <div class="text-xs font-bold uppercase tracking-wider ${textColor}">${label}</div>
-            <div class="text-3xl font-black text-gray-800 mt-1">${value}</div>
-            ${sub ? `<div class="text-xs text-gray-400 mt-1">${sub}</div>` : ''}
-        </div>`;
-    }
-
-    // SLA flag badge
-    function badge(text, color) {
-        return `<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded ${color} mr-1">${text}</span>`;
-    }
-
-    // Sub-reason label class
-    function subReasonBadge(sr) {
-        const s = (sr || '').toUpperCase();
-        if (s.includes('PUTAWAY'))     return badge(sr, 'bg-red-100 text-red-700');
-        if (s.includes('LIVE'))        return badge(sr, 'bg-orange-100 text-orange-700');
-        if (s.includes('DROP'))        return badge(sr, 'bg-yellow-100 text-yellow-700');
-        if (s.includes('WORKLOAD'))    return badge(sr, 'bg-purple-100 text-purple-700');
-        if (s.includes('FROZEN'))      return badge(sr, 'bg-blue-100 text-blue-700');
-        if (s.includes('VOID'))        return badge(sr, 'bg-pink-100 text-pink-700');
-        return badge(sr, 'bg-gray-100 text-gray-600');
-    }
-
-    // ── Build HTML ───────────────────────────────────────────────────────────
-
-    // Stat cards row
-    const stats = `
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-        ${statCard('Total Exceptions', N(S.total_misses), null, 'border-blue-600', 'text-blue-600')}
-        ${statCard('OBSL Miss Units', N(S.total_obsl_miss_units), null, 'border-red-600', 'text-red-600')}
-        ${statCard('Putaway SLA Miss', N(S.putaway_sla_miss_count), '&gt;8 hrs', 'border-red-500', 'text-red-500')}
-        ${statCard('Unload Drop Misses', N(S.unload_sla_drop_count), '&gt;48 hrs', 'border-yellow-500', 'text-yellow-600')}
-        ${statCard('Unload Live Misses', N(S.unload_sla_live_count), '&gt;4 hrs', 'border-orange-500', 'text-orange-600')}
-        ${statCard('RDC Workload Miss', N(S.rdc_workload_count),
-                   S.avg_rdc_workload_hours_missed ? 'Avg ' + F1(S.avg_rdc_workload_hours_missed) + ' hrs over' : null,
-                   'border-purple-500', 'text-purple-600')}
-        ${statCard('Avg Gate&rarr;Receiving', F1(S.avg_gate_to_receiving_hours) + ' hrs', null, 'border-blue-400', 'text-blue-500')}
-        ${statCard('Avg Putaway Over SLA', F1(S.avg_putaway_sla_hours_over) + ' hrs', 'over 8 hr deadline', 'border-red-400', 'text-red-500')}
+function statCard(label, value, sub, border, text) {
+    return `<div class="rounded-xl border-2 ${border} p-4 bg-white">
+        <div class="text-xs font-bold uppercase tracking-wider ${text}">${label}</div>
+        <div class="text-3xl font-black text-gray-800 mt-1">${value}</div>
+        ${sub ? `<div class="text-xs text-gray-400 mt-1">${sub}</div>` : ''}
     </div>`;
+}
 
-    // Charts row
-    const ghdItems = Object.entries(ghdBreak).map(([k, v]) => ({ label: k || 'Unknown', count: v }));
-    const charts = `
+function cssBar(items, color, valueKey='count') {
+    if (!items || !items.length) return '<p class="text-sm text-gray-400">No data</p>';
+    const max = Math.max(...items.map(i => i[valueKey] || 0)) || 1;
+    return items.map(item => {
+        const val = item[valueKey] || 0;
+        const pct = Math.round((val / max) * 100);
+        const lbl = esc(item.reason ?? item.label ?? item.name ?? '');
+        return `<div class="mb-3">
+            <div class="flex justify-between text-xs mb-1">
+                <span class="font-medium text-gray-700 truncate max-w-[70%]" title="${lbl}">${lbl}</span>
+                <span class="font-bold text-gray-600">${val.toLocaleString()}</span>
+            </div>
+            <div class="w-full bg-gray-100 rounded-full h-4">
+                <div class="h-4 rounded-full ${color}" style="width:${pct}%"></div>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+// ── SVG Daily Trend Chart ─────────────────────────────────────────────────────────
+function buildTrendSVG(trend) {
+    if (!trend.length) return '<p class="text-gray-400 text-sm">No trend data</p>';
+    const W=640, H=260, mL=60, mT=16, mR=64, mB=48;
+    const cW = W-mL-mR, cH = H-mT-mB;
+    const n   = trend.length;
+    const slot = cW / n;
+    const bW   = slot * 0.52;
+    const maxU = Math.max(...trend.map(t => t.obsl_miss_units), 1);
+    const maxC = Math.max(...trend.map(t => t.exception_count), 1);
+    const xC   = i => mL + i * slot + slot / 2;       // center x of slot i
+    const yU   = v => mT + cH - (v / maxU * cH);      // y for units bar
+    const yC   = v => mT + cH - (v / maxC * cH);      // y for count line
+
+    // Grid lines (5 horizontal)
+    let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" class="w-full">`;
+    for (let g = 0; g <= 4; g++) {
+        const y = mT + (cH / 4) * g;
+        svg += `<line x1="${mL}" y1="${y}" x2="${mL+cW}" y2="${y}" stroke="#e5e7eb" stroke-width="1"/>`;
+        const unitVal = Math.round(maxU - (maxU / 4) * g);
+        const cntVal  = Math.round(maxC - (maxC / 4) * g);
+        svg += `<text x="${mL-6}" y="${y+4}" text-anchor="end" font-size="10" fill="#6b7280">${unitVal.toLocaleString()}</text>`;
+        svg += `<text x="${mL+cW+6}" y="${y+4}" text-anchor="start" font-size="10" fill="#d97706">${cntVal.toLocaleString()}</text>`;
+    }
+
+    // Bars (OBSL Miss Units)
+    trend.forEach((t, i) => {
+        const bH = t.obsl_miss_units / maxU * cH;
+        const x  = mL + i * slot + (slot - bW) / 2;
+        const y  = mT + cH - bH;
+        svg += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bW.toFixed(1)}" height="${bH.toFixed(1)}"
+            fill="#0053e2" rx="3" opacity="0.85">
+            <title>${t.date}&#10;OBSL Miss Units: ${t.obsl_miss_units.toLocaleString()}</title>
+        </rect>`;
+        // Value label on bar if bar is tall enough
+        if (bH > 22) {
+            svg += `<text x="${(x + bW/2).toFixed(1)}" y="${(y+14).toFixed(1)}" text-anchor="middle"
+                font-size="9" fill="white" font-weight="bold">${t.obsl_miss_units.toLocaleString()}</text>`;
+        }
+    });
+
+    // Line path (Exception Count)
+    const pts = trend.map((t, i) => `${xC(i).toFixed(1)},${yC(t.exception_count).toFixed(1)}`).join(' ');
+    svg += `<polyline points="${pts}" fill="none" stroke="#ffc220" stroke-width="2.5" stroke-linejoin="round"/>`;
+
+    // Dots + tooltips
+    trend.forEach((t, i) => {
+        const cx = xC(i), cy = yC(t.exception_count);
+        svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5" fill="#ffc220" stroke="white" stroke-width="1.5">
+            <title>${t.date}&#10;Exceptions: ${t.exception_count.toLocaleString()}</title>
+        </circle>`;
+        svg += `<text x="${cx.toFixed(1)}" y="${(cy-9).toFixed(1)}" text-anchor="middle"
+            font-size="9" fill="#92400e" font-weight="bold">${t.exception_count.toLocaleString()}</text>`;
+    });
+
+    // X-axis labels
+    trend.forEach((t, i) => {
+        svg += `<text x="${xC(i).toFixed(1)}" y="${H-mB+16}" text-anchor="middle"
+            font-size="10" fill="#374151">${fmtDate(t.date)}</text>`;
+    });
+
+    // Axis lines
+    svg += `<line x1="${mL}" y1="${mT}" x2="${mL}" y2="${mT+cH}" stroke="#9ca3af" stroke-width="1"/>`;
+    svg += `<line x1="${mL}" y1="${mT+cH}" x2="${mL+cW}" y2="${mT+cH}" stroke="#9ca3af" stroke-width="1"/>`;
+
+    // Legend
+    svg += `<rect x="${mL}" y="${H-14}" width="12" height="10" fill="#0053e2" rx="2"/>`;
+    svg += `<text x="${mL+16}" y="${H-5}" font-size="10" fill="#374151">OBSL Miss Units</text>`;
+    svg += `<circle cx="${mL+130}" cy="${H-9}" r="5" fill="#ffc220"/>`;
+    svg += `<text x="${mL+140}" y="${H-5}" font-size="10" fill="#374151">Exception Count</text>`;
+    svg += `</svg>`;
+    return svg;
+}
+
+// ── Putaway SLA Bucket Chart ───────────────────────────────────────────────────────
+function buildBucketBars(buckets) {
+    const maxC = Math.max(...buckets.map(b => b.count), 1);
+    const colors = ['bg-green-400','bg-yellow-400','bg-orange-400',
+                    'bg-red-400','bg-red-600','bg-red-800'];
+    return buckets.map((b, i) => {
+        const pct = Math.round((b.count / maxC) * 100);
+        return `<div class="mb-3">
+            <div class="flex justify-between text-xs mb-1">
+                <span class="font-semibold text-gray-700">${esc(b.label)}</span>
+                <span class="text-gray-500">${b.count.toLocaleString()} records · ${b.obsl_miss_units.toLocaleString()} units</span>
+            </div>
+            <div class="w-full bg-gray-100 rounded-full h-5">
+                <div class="h-5 rounded-full ${colors[i] || 'bg-gray-400'} flex items-center pl-2"
+                     style="width:${Math.max(pct,2)}%">
+                    ${pct > 12 ? `<span class="text-xs text-white font-bold">${pct}%</span>` : ''}
+                </div>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+// ── SLA flag badge ───────────────────────────────────────────────────────────────────
+function badge(text, cls) {
+    return `<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded ${cls} mr-1">${text}</span>`;
+}
+function slaFlags(r) {
+    const f = [];
+    if (r.unload_sla_drop_miss) f.push(badge('DROP>48h','bg-yellow-100 text-yellow-800'));
+    if (r.unload_sla_live_miss) f.push(badge('LIVE>4h','bg-orange-100 text-orange-800'));
+    if (r.putaway_sla_miss)     f.push(badge('PUTAWAY>8h','bg-red-100 text-red-700'));
+    return f.join('') || '<span class="text-gray-300">—</span>';
+}
+function ghdBadge(g) {
+    if (!g) return '<span class="text-gray-400">N/A</span>';
+    const cls = g==='BREAKPACK' ? 'bg-yellow-100 text-yellow-700'
+              : g==='CONVEYABLE' ? 'bg-blue-100 text-blue-700'
+              : 'bg-gray-100 text-gray-600';
+    return badge(g, cls);
+}
+
+// ── Tab content builders ─────────────────────────────────────────────────────────────────
+function buildSummaryTab() {
+    const ghdItems = Object.entries(ghdBreak)
+        .map(([k,v]) => ({reason: k||'Unknown', count: v}))
+        .sort((a,b) => b.count-a.count);
+
+    return `
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+        ${statCard('Total Exceptions',   N(S.total_misses),         null,              'border-blue-600',  'text-blue-600')}
+        ${statCard('OBSL Miss Units',    N(S.total_obsl_miss_units), null,             'border-red-600',   'text-red-600')}
+        ${statCard('Putaway SLA Miss',   N(S.putaway_sla_miss_count), '&gt;8 hrs',    'border-red-500',   'text-red-500')}
+        ${statCard('Avg Over SLA',       F1(S.avg_putaway_sla_hours_over)+' hrs',    'over 8-hr deadline','border-red-400','text-red-400')}
+        ${statCard('Unload Drop Misses', N(S.unload_sla_drop_count), '&gt;48 hrs',   'border-yellow-500','text-yellow-600')}
+        ${statCard('Unload Live Misses', N(S.unload_sla_live_count), '&gt;4 hrs',    'border-orange-500','text-orange-600')}
+        ${statCard('RDC Workload Miss',  N(S.rdc_workload_count),    S.avg_rdc_workload_hours_missed ? 'Avg '+F1(S.avg_rdc_workload_hours_missed)+' hrs over' : null, 'border-purple-500','text-purple-600')}
+        ${statCard('Avg Gate&rarr;Rcv',  F1(S.avg_gate_to_receiving_hours)+' hrs',  null,               'border-blue-400','text-blue-500')}
+    </div>
+
+    <div class="bg-white rounded-xl shadow p-5 mb-6">
+        <h3 class="font-bold text-gray-700 mb-1">&#x1F4C5; Daily Trend &mdash; OBSL Miss Units <span class="text-blue-600">(bars)</span> &amp; Exception Count <span class="text-yellow-600">(line)</span></h3>
+        <p class="text-xs text-gray-400 mb-3">Hover bars and dots for exact values</p>
+        ${buildTrendSVG(trend)}
+    </div>
+
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        <div class="bg-white rounded-xl shadow p-5">
+            <h3 class="font-bold text-gray-700 mb-1">&#x23F1; Putaway SLA &mdash; Hours Over 8-hr Deadline</h3>
+            <p class="text-xs text-gray-400 mb-4">How far past the SLA each miss landed</p>
+            ${buildBucketBars(buckets)}
+        </div>
         <div class="bg-white rounded-xl shadow p-5">
             <h3 class="font-bold text-gray-700 mb-4">&#x1F4CA; Miss Reason Breakdown</h3>
             ${cssBar(missBreak, 'bg-blue-500')}
-        </div>
-        <div class="bg-white rounded-xl shadow p-5">
-            <h3 class="font-bold text-gray-700 mb-4">&#x1F4E6; GHD Type Distribution</h3>
+            <h3 class="font-bold text-gray-700 mb-4 mt-6">&#x1F4E6; GHD Type Distribution</h3>
             ${cssBar(ghdItems, 'bg-yellow-400')}
         </div>
     </div>`;
+}
 
-    // Data-source note (GDP API mode lacks store-level granularity)
-    const note = D.data_source === 'gdp_api' ? `
-    <div class="bg-amber-50 border-l-4 border-amber-400 text-amber-900 rounded-xl p-4 mb-6 text-sm leading-relaxed">
-        <p class="font-bold text-base mb-1">&#x26A0;&#xFE0F; GDP API Mode &mdash; Item-Aggregated Data</p>
-        <p>The GDP <code>itemMissedCases</code> query returns <strong>one row per item per day</strong> with a single
-        &ldquo;dominant&rdquo; Miss Sub Reason. It does <strong>not</strong> show store-level records.</p>
-        <ul class="list-disc ml-5 mt-2 space-y-1">
-            <li>Your Putaway SLA CSV has <strong>2,066 store-level rows</strong> across 96 items &amp; 239 stores.</li>
-            <li>GDP returns only <strong>63 item-day rows</strong> (62 items) for the same period &mdash;
-                34 items are &ldquo;hidden&rdquo; because GDP assigned them a different dominant reason.</li>
-            <li>GDP reports <strong>3,975 OBSL miss units</strong> vs the CSV&rsquo;s <strong>4,165</strong> (190 unit gap from hidden items).</li>
-            <li>Timestamps (Gate-In, Receiving, Putaway) are <strong>not available</strong> via GDP API &mdash; SLA timing averages will show N/A.</li>
-        </ul>
-        <p class="mt-2 font-semibold">&#x2705; For accurate store-level Putaway SLA analysis, use <strong>Upload CSV</strong> mode.</p>
-    </div>` : '';
+// ── Columns definition for table + CSV ────────────────────────────────────────────────
+const COLS = [
+    { key:'review_date',           label:'Review Date',        type:'str'  },
+    { key:'item_number',           label:'Item #',             type:'str'  },
+    { key:'item_description',      label:'Description',        type:'str'  },
+    { key:'store_number',          label:'Store #',            type:'num'  },
+    { key:'obsl_miss',             label:'OBSL Miss',          type:'num'  },
+    { key:'miss_reason',           label:'Miss Reason',        type:'str'  },
+    { key:'miss_sub_reason',       label:'Sub Reason',         type:'str'  },
+    { key:'ghd_type',              label:'GHD Type',           type:'str'  },
+    { key:'pack_type',             label:'Pack Type',          type:'str'  },
+    { key:'delivery_type',         label:'Del Type',           type:'str'  },
+    { key:'gate_in_timestamp',     label:'Gate-In',            type:'str'  },
+    { key:'receiving_timestamp',   label:'Receiving',          type:'str'  },
+    { key:'putaway_timestamp',     label:'Putaway',            type:'str'  },
+    { key:'gate_to_receiving_hours', label:'Gate→Rcv (h)',   type:'num'  },
+    { key:'receiving_to_putaway_hours', label:'Rcv→Put (h)', type:'num'  },
+];
 
-    // Records table (first 200 rows)
-    const shown = records.slice(0, 200);
-    const rows = shown.map(r => {
-        const slaFlags = [];
-        if (r.unload_sla_drop_miss) slaFlags.push(badge('DROP &gt;48h',  'bg-yellow-100 text-yellow-700'));
-        if (r.unload_sla_live_miss) slaFlags.push(badge('LIVE &gt;4h',   'bg-orange-100 text-orange-700'));
-        if (r.putaway_sla_miss)     slaFlags.push(badge('PUTAWAY &gt;8h','bg-red-100 text-red-700'));
+// ── Sorting state ─────────────────────────────────────────────────────────────────────
+let sortCol = 'obsl_miss', sortDir = 'desc';
 
-        const ghdColor = r.ghd_type === 'BREAKPACK'
-            ? 'bg-yellow-100 text-yellow-700'
-            : r.ghd_type === 'CONVEYABLE'
-                ? 'bg-blue-100 text-blue-700'
-                : 'bg-gray-100 text-gray-500';
+function sortedRecords() {
+    const col  = COLS.find(c => c.key === sortCol);
+    const isNum = col && col.type === 'num';
+    return [...records].sort((a, b) => {
+        const av = a[sortCol] ?? (isNum ? -Infinity : '');
+        const bv = b[sortCol] ?? (isNum ? -Infinity : '');
+        const cmp = isNum ? Number(av) - Number(bv)
+                          : String(av).localeCompare(String(bv));
+        return sortDir === 'asc' ? cmp : -cmp;
+    });
+}
 
-        return `<tr class="hover:bg-gray-50 border-b border-gray-100">
-            <td class="px-3 py-2 text-sm whitespace-nowrap">${esc(r.review_date)}</td>
-            <td class="px-3 py-2 text-sm font-mono">${esc(r.item_number)}</td>
-            <td class="px-3 py-2 text-sm max-w-[200px] truncate" title="${esc(r.item_description)}">${esc(r.item_description)}</td>
-            <td class="px-3 py-2 text-sm text-right font-semibold">${N(r.obsl_miss)}</td>
-            <td class="px-3 py-2 text-sm">${esc(r.miss_reason || '')}</td>
-            <td class="px-3 py-2 text-sm">${r.miss_sub_reason ? subReasonBadge(r.miss_sub_reason) : '<span class="text-gray-400">-</span>'}</td>
-            <td class="px-3 py-2 text-sm">${r.ghd_type ? badge(r.ghd_type, ghdColor) : '<span class="text-gray-400">N/A</span>'}</td>
-            <td class="px-3 py-2 text-sm text-right">${F1(r.gate_to_receiving_hours)}</td>
-            <td class="px-3 py-2 text-sm text-right">${F1(r.receiving_to_putaway_hours)}</td>
-            <td class="px-3 py-2 text-sm">${slaFlags.join('') || '<span class="text-gray-300">&mdash;</span>'}</td>
-        </tr>`;
-    }).join('');
+function renderTableBody() {
+    const tbody = document.getElementById('rec-tbody');
+    if (!tbody) return;
+    tbody.innerHTML = sortedRecords().map(r => `
+    <tr class="hover:bg-gray-50 border-b border-gray-100 text-sm">
+        <td class="px-3 py-2 whitespace-nowrap">${esc(r.review_date)}</td>
+        <td class="px-3 py-2 font-mono">${esc(r.item_number)}</td>
+        <td class="px-3 py-2 max-w-[160px] truncate" title="${esc(r.item_description)}">${esc(r.item_description)}</td>
+        <td class="px-3 py-2">${esc(r.store_number ?? '—')}</td>
+        <td class="px-3 py-2 text-right font-semibold">${N(r.obsl_miss)}</td>
+        <td class="px-3 py-2">${esc(r.miss_reason ?? '')}</td>
+        <td class="px-3 py-2">${esc(r.miss_sub_reason ?? '')}</td>
+        <td class="px-3 py-2">${ghdBadge(r.ghd_type)}</td>
+        <td class="px-3 py-2">${esc(r.pack_type ?? '—')}</td>
+        <td class="px-3 py-2">${esc(r.delivery_type ?? '—')}</td>
+        <td class="px-3 py-2 whitespace-nowrap text-xs">${esc(r.gate_in_timestamp ?? '—')}</td>
+        <td class="px-3 py-2 whitespace-nowrap text-xs">${esc(r.receiving_timestamp ?? '—')}</td>
+        <td class="px-3 py-2 whitespace-nowrap text-xs">${esc(r.putaway_timestamp ?? '—')}</td>
+        <td class="px-3 py-2 text-right">${F1(r.gate_to_receiving_hours)}</td>
+        <td class="px-3 py-2 text-right">${F1(r.receiving_to_putaway_hours)}</td>
+    </tr>`).join('');
+    updateSortIndicators();
+}
 
-    const more = records.length > 200
-        ? `<tr><td colspan="10" class="text-center py-4 text-sm text-gray-400">
-               Showing 200 of ${records.length.toLocaleString()} records
-           </td></tr>`
-        : '';
+function updateSortIndicators() {
+    document.querySelectorAll('[data-sort-col]').forEach(th => {
+        const arrow = th.querySelector('.sort-arrow');
+        if (!arrow) return;
+        if (th.dataset.sortCol === sortCol) {
+            arrow.textContent = sortDir === 'asc' ? ' \u25B2' : ' \u25BC';
+            arrow.style.opacity = '1';
+        } else {
+            arrow.textContent = ' \u25B2';
+            arrow.style.opacity = '0.25';
+        }
+    });
+}
 
-    const table = `
-    <div class="bg-white rounded-xl shadow p-5">
-        <h3 class="font-bold text-gray-700 mb-4">&#x1F4DD; Detailed Records</h3>
+function handleSort(colKey) {
+    if (sortCol === colKey) {
+        sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+    } else {
+        sortCol = colKey;
+        sortDir = COLS.find(c => c.key === colKey)?.type === 'num' ? 'desc' : 'asc';
+    }
+    renderTableBody();
+}
+
+// ── CSV Export ─────────────────────────────────────────────────────────────────────
+function exportCSV() {
+    const allKeys = [
+        'review_date','week_start_date','item_number','item_description',
+        'store_number','pack_type','ghd_type','delivery_type',
+        'obsl_miss','miss_reason','miss_sub_reason',
+        'gate_in_timestamp','receiving_timestamp','putaway_timestamp',
+        'gate_to_receiving_hours','receiving_to_putaway_hours',
+        'putaway_sla_hours_over','unload_sla_drop_miss',
+        'unload_sla_live_miss','putaway_sla_miss',
+    ];
+    const header = allKeys.join(',');
+    const rows   = records.map(r =>
+        allKeys.map(k => {
+            const v = r[k];
+            if (v == null) return '';
+            const s = String(v);
+            return s.includes(',') || s.includes('"') || s.includes('\n')
+                ? '"' + s.replace(/"/g,'""') + '"' : s;
+        }).join(',')
+    );
+    const csv  = [header, ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    // Auto-name from date range
+    const dates   = records.map(r => r.review_date).filter(Boolean).sort();
+    const from    = dates[0]  || 'start';
+    const to      = dates[dates.length-1] || 'end';
+    const subTag  = (records[0]?.miss_sub_reason || 'ALL').replace(/\s+/g,'_');
+    a.download = `RDC_6070_FillRate_${subTag}_${from}_${to}.csv`;
+    a.href = url;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function buildRecordsTab() {
+    const thCls = 'px-3 py-3 text-left text-xs font-bold text-gray-500 uppercase cursor-pointer select-none hover:bg-gray-100';
+    const headers = COLS.map(c =>
+        `<th class="${thCls}" data-sort-col="${c.key}">${c.label}<span class="sort-arrow text-gray-400"> &#x25B2;</span></th>`
+    ).join('');
+
+    return `
+    <div class="flex items-center justify-between mb-4">
+        <p class="text-sm text-gray-500">${records.length.toLocaleString()} total records &mdash; sorted by <span id="sort-label" class="font-semibold text-gray-700">OBSL Miss ↓</span></p>
+        <button onclick="exportCSV()"
+            class="bg-green-600 hover:bg-green-700 text-white text-sm font-bold px-4 py-2 rounded-lg flex items-center gap-2 transition-colors">
+            &#x2B07; Export Full Dataset CSV
+        </button>
+    </div>
+    <div class="bg-white rounded-xl shadow overflow-hidden">
         <div class="overflow-x-auto">
-            <table class="min-w-full text-left">
-                <thead class="bg-gray-50 text-xs font-bold text-gray-500 uppercase">
-                    <tr>
-                        <th class="px-3 py-3">Review Date</th>
-                        <th class="px-3 py-3">Item #</th>
-                        <th class="px-3 py-3">Description</th>
-                        <th class="px-3 py-3 text-right">OBSL Miss</th>
-                        <th class="px-3 py-3">Miss Reason</th>
-                        <th class="px-3 py-3">Sub Reason</th>
-                        <th class="px-3 py-3">GHD Type</th>
-                        <th class="px-3 py-3 text-right">Gate&rarr;Rcv (h)</th>
-                        <th class="px-3 py-3 text-right">Rcv&rarr;Put (h)</th>
-                        <th class="px-3 py-3">SLA Flags</th>
-                    </tr>
+            <table class="min-w-full">
+                <thead class="bg-gray-50 sticky top-0">
+                    <tr>${headers}</tr>
                 </thead>
-                <tbody>${rows}${more}</tbody>
+                <tbody id="rec-tbody"></tbody>
             </table>
         </div>
     </div>`;
+}
 
-    // ── Inject into page ───────────────────────────────────────────────────────────
-    const target = document.getElementById('dashboard-content');
-    if (target) {
-        target.innerHTML = note + stats + charts + table;
-    } else {
-        // Fallback: script was loaded outside index.html context
-        document.currentScript.insertAdjacentHTML('afterend', note + stats + charts + table);
-    }
+// ── Assemble full dashboard ────────────────────────────────────────────────────────────
+const tabBtnCls  = 'tab-btn px-6 py-2.5 font-semibold text-sm rounded-t-lg border-b-2 transition-colors';
+const tabActive  = 'bg-white text-blue-600 border-blue-600';
+const tabInactive= 'bg-gray-100 text-gray-500 border-transparent hover:text-gray-700';
+
+const html = `
+<div class="flex gap-1 mb-0">
+    <button class="${tabBtnCls} ${tabActive}" data-tab="summary">&#x1F4CA; Summary</button>
+    <button class="${tabBtnCls} ${tabInactive}" data-tab="records">&#x1F4DD; Records (${records.length.toLocaleString()})</button>
+</div>
+<div class="bg-white border-t-2 border-blue-600 rounded-b-xl rounded-tr-xl shadow p-6">
+    <div id="tab-summary">${buildSummaryTab()}</div>
+    <div id="tab-records" class="hidden">${buildRecordsTab()}</div>
+</div>`;
+
+const target = document.getElementById('dashboard-content');
+if (target) target.innerHTML = html;
+
+// ── Wire up interactions after DOM is set ─────────────────────────────────────────────
+// Tab switching
+document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const tab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+            b.className = `${tabBtnCls} ${b.dataset.tab === tab ? tabActive : tabInactive}`;
+        });
+        document.getElementById('tab-summary').classList.toggle('hidden', tab !== 'summary');
+        document.getElementById('tab-records').classList.toggle('hidden', tab !== 'records');
+        if (tab === 'records') renderTableBody();
+    });
+});
+
+// Column sort click
+document.querySelectorAll('[data-sort-col]').forEach(th => {
+    th.addEventListener('click', () => handleSort(th.dataset.sortCol));
+});
+
+// Expose exportCSV globally so the button onclick can reach it
+window.exportCSV = exportCSV;
+
 })();
 </script>

@@ -2,7 +2,8 @@
 import pandas as pd
 import io
 from typing import List, Optional
-from models.schemas import FillRateRecord, DashboardResponse
+from models.schemas import (FillRateRecord, DashboardResponse,
+                            DailyTrendPoint, PutawaySLABucket)
 from services.sla_calculator import SLACalculator
 import logging
 
@@ -103,32 +104,85 @@ class DataProcessor:
         logger.info(f"Processed {len(records)} records")
         return records
     
+    def _build_daily_trend(
+        self,
+        records: List[FillRateRecord]
+    ) -> List["DailyTrendPoint"]:
+        """Aggregate OBSL Miss Units and exception count by review date."""
+        from models.schemas import DailyTrendPoint
+        day_map: dict = {}
+        for r in records:
+            d = r.review_date or "Unknown"
+            if d not in day_map:
+                day_map[d] = {"obsl_miss_units": 0, "exception_count": 0}
+            day_map[d]["obsl_miss_units"] += r.obsl_miss
+            day_map[d]["exception_count"] += 1
+        return [
+            DailyTrendPoint(
+                date=date,
+                obsl_miss_units=vals["obsl_miss_units"],
+                exception_count=vals["exception_count"],
+            )
+            for date, vals in sorted(day_map.items())
+        ]
+
+    # Putaway SLA hours-over buckets definition
+    _PUTAWAY_BUCKETS = [
+        ("0\u20132 hrs",   0,   2),
+        ("2\u20134 hrs",   2,   4),
+        ("4\u20138 hrs",   4,   8),
+        ("8\u201312 hrs",  8,  12),
+        ("12\u201324 hrs", 12, 24),
+        ("24+ hrs",       24, float("inf")),
+    ]
+
+    def _build_putaway_sla_buckets(
+        self,
+        records: List[FillRateRecord]
+    ) -> List["PutawaySLABucket"]:
+        """Bucket Putaway SLA misses by hours over the 8-hr deadline."""
+        from models.schemas import PutawaySLABucket
+        buckets = [
+            {"label": lbl, "hours_min": lo, "hours_max": hi,
+             "count": 0, "obsl_miss_units": 0}
+            for lbl, lo, hi in self._PUTAWAY_BUCKETS
+        ]
+        for r in records:
+            if not r.putaway_sla_miss or r.putaway_sla_hours_over is None:
+                continue
+            hrs = r.putaway_sla_hours_over
+            for b in buckets:
+                if b["hours_min"] <= hrs < b["hours_max"]:
+                    b["count"] += 1
+                    b["obsl_miss_units"] += r.obsl_miss
+                    break
+        return [
+            PutawaySLABucket(**b)
+            for b in buckets
+        ]
+
     def create_dashboard_response(
         self,
         records: List[FillRateRecord]
     ) -> DashboardResponse:
-        """Create complete dashboard response.
-        
-        Args:
-            records: List of processed records
-        
-        Returns:
-            DashboardResponse with all metrics
-        """
-        summary = self.sla_calculator.calculate_summary(records)
+        """Create complete dashboard response with all metrics and charts."""
+        summary      = self.sla_calculator.calculate_summary(records)
         miss_breakdown = self.sla_calculator.get_miss_reason_breakdown(records)
-        
-        # Calculate GHD type breakdown
-        ghd_breakdown = {}
+        daily_trend    = self._build_daily_trend(records)
+        putaway_buckets = self._build_putaway_sla_buckets(records)
+
+        ghd_breakdown: dict = {}
         for record in records:
             ghd = record.ghd_type or "Unknown"
             ghd_breakdown[ghd] = ghd_breakdown.get(ghd, 0) + 1
-        
+
         return DashboardResponse(
             summary=summary,
             records=records,
             miss_reason_breakdown=miss_breakdown,
-            ghd_type_breakdown=ghd_breakdown
+            ghd_type_breakdown=ghd_breakdown,
+            daily_trend=daily_trend,
+            putaway_sla_buckets=putaway_buckets,
         )
     
     def process_df_to_dashboard(
