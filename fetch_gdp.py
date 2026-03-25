@@ -1,4 +1,12 @@
-"""Fetch fill-rate data directly from GDP GraphQL API."""
+"""Fetch fill-rate data from GDP GraphQL API via operationsMissedCases.
+
+This query returns store-level records (one row per item × store × delivery)
+and includes all fields present in the CSV export:
+  - Receiving Timestamp, Del Gate In Timestamp, Putaway Timestamp
+  - GHD Type CD, Store Number, Delivery Type Code
+  - All TTL/SYS/STR/BYR need/order/ship columns
+  - Capping, GHD capacity, void, frozen slot, etc.
+"""
 import argparse
 import sys
 import json
@@ -12,11 +20,113 @@ import pandas as pd
 
 from services.data_processor import DataProcessor
 
-# Confirmed from browser DevTools: single GraphQL endpoint
-GQL_URL = "https://api.obsl.walmart.com/obsl/api"
-
-# Rows per page — GDP seems to cap around 50k, grab in chunks
+GQL_URL   = "https://api.obsl.walmart.com/obsl/api"
 PAGE_SIZE = 10_000
+
+# All fields from OperationsCasesViewDto — matches CSV columns 1-to-1
+GQL_QUERY = """
+query operationsMissedCases($commonTrendRequest: CommonTrendRequestInput) {
+  operationsMissedCases(commonTrendRequest: $commonTrendRequest) {
+    datas {
+      reviewDate weekStartDate week
+      itemNumber itemDesc packType conveyableInd
+      channel dcNetwork dcRegion dcType dcNumber storeNbr
+      voidCd voidQty
+      ttlNeed sysNeed strNeed byrNeed
+      ttlReduced ttlOrder sysOrder strOrder byrOrder
+      ttlOut sysOut strOut byrOut
+      ttlShip ttlInvoiced sysShip strShip byrShip
+      obslMiss sentToDc capped
+      missGroup missReason missSubReason
+      lblDt tloSchedArvlDt mabdDt
+      poNumber xrefPoNbr loadId init
+      frozenSlotQty cappingDcControllable cappingDcUncontrollable
+      ghdTypeCd dcCapacity transmitted
+      edfCapping edfCappedWhpkQty addonCasesGhd
+      pullForwardQty ghdCapacity trueOuts
+      receivingTimestamp delGateInTimestamp putawayTs
+      deliveryId deliveryTypeCode receivingNbr
+      shipmentJson tupSnapshotTs prelabelledFlag
+      originDcNbr originType homeDc originMabdDt
+    }
+  }
+}
+"""
+
+# GDP camelCase field → CSV column name (exact match to CSV headers)
+COLUMN_MAP = {
+    "reviewDate":              "Review Date",
+    "weekStartDate":           "Week Start Date",
+    "week":                    "Walmart Week",
+    "itemNumber":              "Item Number",
+    "itemDesc":                "Item Description",
+    "packType":                "Pack Type",
+    "conveyableInd":           "Conveyable Indicator",
+    "channel":                 "Channel",
+    "dcNetwork":               "DC Network",
+    "dcRegion":                "DC Region",
+    "dcType":                  "DC Type",
+    "dcNumber":                "DC Number",
+    "storeNbr":                "Store Number",
+    "voidCd":                  "Void Cd",
+    "voidQty":                 "Void Quantity",
+    "ttlNeed":                 "TTL Need",
+    "sysNeed":                 "SYS Need",
+    "strNeed":                 "STR Need",
+    "byrNeed":                 "BYR Need",
+    "ttlReduced":              "TTL Reduced",
+    "ttlOrder":                "TTL Order",
+    "sysOrder":                "SYS Order",
+    "strOrder":                "STR Order",
+    "byrOrder":                "BYR Order",
+    "ttlOut":                  "TTL Out",
+    "sysOut":                  "SYS Out",
+    "strOut":                  "STR Out",
+    "byrOut":                  "BYR Out",
+    "ttlShip":                 "TTL Ship",
+    "ttlInvoiced":             "TTL Invoiced",
+    "sysShip":                 "SYS Ship",
+    "strShip":                 "STR Ship",
+    "byrShip":                 "BYR Ship",
+    "obslMiss":                "OBSL Miss",
+    "sentToDc":                "Sent To DC",
+    "capped":                  "Capped",
+    "missGroup":               "Miss Group",
+    "missReason":              "Miss Reason",
+    "missSubReason":           "Miss Sub Reason",
+    "lblDt":                   "Label Date",
+    "tloSchedArvlDt":          "TLO Scheduled Arrival Date",
+    "mabdDt":                  "MABD Date",
+    "poNumber":                "OMS PO Number",
+    "xrefPoNbr":               "XREF PO Number",
+    "loadId":                  "Load ID",
+    "init":                    "Init",
+    "frozenSlotQty":           "Frozen Slot Quantity",
+    "cappingDcControllable":   "Capping DC Controllable",
+    "cappingDcUncontrollable": "Capping DC Uncontrollable",
+    "ghdTypeCd":               "GHD Type CD",
+    "dcCapacity":              "DC Capacity",
+    "transmitted":             "Transmitted",
+    "edfCapping":              "EDF Capping",
+    "edfCappedWhpkQty":        "EDF Capped Whpk Quantity",
+    "addonCasesGhd":           "Addon Cases GHD",
+    "pullForwardQty":          "Pull Forward Quantity",
+    "ghdCapacity":             "GHD Capacity",
+    "trueOuts":                "True Outs",
+    "receivingTimestamp":      "Receiving Timestamp",
+    "delGateInTimestamp":      "Del Gate In Timestamp",
+    "putawayTs":               "Putaway Timestamp",
+    "deliveryId":              "Delivery Id",
+    "deliveryTypeCode":        "Delivery Type Code",
+    "receivingNbr":            "Receiving Number",
+    "shipmentJson":            "Shipment JSON",
+    "tupSnapshotTs":           "Tup Snapshot Ts",
+    "prelabelledFlag":         "Prelabelled Flag",
+    "originDcNbr":             "Origin Dc Nbr",
+    "originType":              "Origin Type",
+    "homeDc":                  "Home Dc",
+    "originMabdDt":            "Origin Mabd Dt",
+}
 
 
 def _headers(token: str) -> dict:
@@ -32,33 +142,23 @@ def _headers(token: str) -> dict:
     }
 
 
-GQL_QUERY = """
-query itemMissedCases($commonTrendRequest: CommonTrendRequestInput) {
-  itemMissedCases(commonTrendRequest: $commonTrendRequest) {
-    datas {
-      reviewDate
-      itemNumber
-      itemDesc
-      dcNumber
-      missGroup
-      missReason
-      missSubReason
-      missedCases
-      poNumber
-      vendorName
-      vendorNumber
-      departmentNumber
-      departmentDesc
-      obslMiss
-    }
-  }
-}
-"""
+def _build_variables(
+    start_date: str,
+    end_date: str,
+    dc_number: int,
+    page: int = 1,
+    miss_sub_reason: str | None = None,
+    miss_reason: str | None = None,
+) -> dict:
+    """Build CommonTrendRequestInput variables for operationsMissedCases.
 
-
-def _build_variables(start_date: str, end_date: str, dc_number: int,
-                     page: int = 1) -> dict:
-    """Build the CommonTrendRequestInput variables."""
+    Server-side filters are applied here so the API only returns the rows
+    we care about, keeping response sizes manageable.
+    """
+    sub_filter = ([{"label": miss_sub_reason, "value": miss_sub_reason}]
+                  if miss_sub_reason else [])
+    reason_filter = ([{"label": miss_reason, "value": miss_reason}]
+                     if miss_reason else [])
     return {
         "commonTrendRequest": {
             "view": "RDC",
@@ -67,9 +167,9 @@ def _build_variables(start_date: str, end_date: str, dc_number: int,
                 "reviewDate":     [start_date, end_date],
                 "dcNumber":       [{"label": str(dc_number), "value": dc_number}],
                 "missGroupMetric":[{"label": "DC Fill Rate", "value": "DC"}],
+                "missSubReason":  sub_filter,
+                "missReason":     reason_filter,
                 "missGroup":      [],
-                "missReason":     [],
-                "missSubReason":  [],
                 "packType":       [],
                 "channel":        [],
                 "network":        [],
@@ -87,16 +187,41 @@ def _build_variables(start_date: str, end_date: str, dc_number: int,
     }
 
 
-def fetch_all_pages(token: str, start_date: str,
-                    end_date: str, dc_number: int) -> list[dict]:
-    """Paginate through all itemMissedCases records."""
+def fetch_all_pages(
+    token: str,
+    start_date: str,
+    end_date: str,
+    dc_number: int,
+    miss_sub_reason: str | None = None,
+    miss_reason: str | None = None,
+) -> list[dict]:
+    """Paginate through operationsMissedCases records.
+
+    Pass miss_sub_reason / miss_reason to server-filter the query so only
+    the relevant store-level rows are returned (much faster than fetching
+    everything and filtering client-side).
+
+    Probe data (DC 6070, week 2026-03-14..20):
+        PUTAWAY SLA           2,066 rows  (1 page)
+        UNLOAD SLA LIVE         473 rows  (1 page)
+        RDC VOIDS             1,038 rows  (1 page)
+        DC OPS                  953 rows  (1 page)
+        UNLOAD SLA DROP       10K+ rows   (2+ pages)
+        RDC WORKLOAD NOT...   10K+ rows   (2+ pages)
+        ALL (no filter)       very large  (many pages, ~1-2 min)
+    """
     all_rows: list[dict] = []
     page = 1
 
     with httpx.Client(verify=False, timeout=60) as client:
         while True:
-            print(f"  Fetching page {page} (rows {(page-1)*PAGE_SIZE+1}–{page*PAGE_SIZE})...")
-            variables = _build_variables(start_date, end_date, dc_number, page)
+            print(f"  Fetching page {page} "
+                  f"(rows {(page-1)*PAGE_SIZE+1}\u2013{page*PAGE_SIZE})...")
+            variables = _build_variables(
+                start_date, end_date, dc_number, page,
+                miss_sub_reason=miss_sub_reason,
+                miss_reason=miss_reason,
+            )
             resp = client.post(
                 GQL_URL,
                 json={"query": GQL_QUERY, "variables": variables},
@@ -112,10 +237,11 @@ def fetch_all_pages(token: str, start_date: str,
             if data.get("errors"):
                 for e in data["errors"][:2]:
                     print(f"  GQL error: {e.get('message', '')[:100]}")
+                break
 
             rows = (
                 (data.get("data") or {})
-                .get("itemMissedCases", {})
+                .get("operationsMissedCases", {})
                 .get("datas") or []
             )
 
@@ -126,7 +252,6 @@ def fetch_all_pages(token: str, start_date: str,
             all_rows.extend(rows)
             print(f"  Got {len(rows):,} rows  |  Total so far: {len(all_rows):,}")
 
-            # If we got fewer rows than the page size, we're done
             if len(rows) < PAGE_SIZE:
                 break
             page += 1
@@ -135,99 +260,68 @@ def fetch_all_pages(token: str, start_date: str,
 
 
 def rows_to_dataframe(rows: list[dict]) -> pd.DataFrame:
-    """Convert GDP rows to a DataFrame with column names matching our processor."""
+    """Convert GDP rows to a DataFrame with CSV-matching column names."""
     df = pd.DataFrame(rows)
-
-    # Map GDP field names -> column names our DataProcessor expects
-    rename_map = {
-        "reviewDate":       "Review Date",
-        "itemNumber":       "Item Number",
-        "itemDesc":         "Item Description",
-        "dcNumber":         "DC Number",
-        "missGroup":        "Miss Group",
-        "missReason":       "Miss Reason",
-        "missSubReason":    "Miss Sub Reason",
-        "missedCases":      "OBSL Miss",
-        "poNumber":         "PO Number",
-        "vendorName":       "Vendor Name",
-        "vendorNumber":     "Vendor Number",
-        "departmentNumber": "Department Number",
-        "departmentDesc":   "Department Description",
-        "obslMiss":         "OBSL Miss Units",
-    }
-    df = df.rename(columns={k: v for k, v in rename_map.items() if k in df.columns})
-
-    # Note: GDP doesn't expose timestamps or GHD Type via GraphQL.
-    # Receiving Timestamp, Gate In Timestamp, Putaway Timestamp, and GHD Type CD
-    # are only available in the CSV exports.
-    # SLA miss counts are derived from Miss Sub Reason values instead.
-    for col in ("Receiving Timestamp", "Gate In Timestamp", "Putaway Timestamp",
-                "GHD Type CD", "Store Number", "Delivery Type Code",
-                "Del Gate In Timestamp"):
-        if col not in df.columns:
-            df[col] = None
-
+    df = df.rename(columns={k: v for k, v in COLUMN_MAP.items() if k in df.columns})
     return df
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Fetch from GDP GraphQL API")
-    parser.add_argument("--token", default=None, help="GDP SSOTOKEN (falls back to .env)")
+    parser = argparse.ArgumentParser(
+        description="Fetch from GDP GraphQL API (operationsMissedCases)"
+    )
+    parser.add_argument("--token", default=None,
+                        help="GDP SSOTOKEN (falls back to .env)")
     parser.add_argument("--dc",    default="6070", help="DC Number")
     parser.add_argument("--start", required=True,  help="Start date YYYY-MM-DD")
     parser.add_argument("--end",   required=True,  help="End date YYYY-MM-DD")
     args = parser.parse_args()
 
-    # Token: CLI arg > .env
     token = (args.token or "").strip()
     if not token:
         from dotenv import dotenv_values
-        token = dotenv_values(Path(__file__).parent / ".env").get("SSOTOKEN", "").strip()
+        token = dotenv_values(
+            Path(__file__).parent / ".env"
+        ).get("SSOTOKEN", "").strip()
     if not token:
         print("ERROR: No SSOTOKEN. Pass --token or set SSOTOKEN in .env")
         sys.exit(1)
 
     dc_number = int(args.dc)
-    print(f"\nGDP GraphQL fetch: DC {dc_number}  |  {args.start} -> {args.end}")
+    print(f"\nGDP GraphQL fetch (operationsMissedCases)")
+    print(f"DC {dc_number}  |  {args.start} -> {args.end}")
     print(f"Token: {token[:30]}... ({len(token)} chars)")
     print("=" * 70)
 
     rows = fetch_all_pages(token, args.start, args.end, dc_number)
 
     if not rows:
-        print("\nERROR: No rows returned.")
-        print("Check your SSOTOKEN and date range.")
+        print("\nERROR: No rows returned. Check SSOTOKEN and date range.")
         sys.exit(1)
 
     print(f"\nTotal rows fetched: {len(rows):,}")
     df = rows_to_dataframe(rows)
-    print(f"Columns: {list(df.columns)}")
-    print(f"Sample row:\n{df.iloc[0].to_dict()}")
 
     processor = DataProcessor()
     records   = processor.process_records(df)
     dashboard = processor.create_dashboard_response(records)
 
-    # Tag the source so the report can note timestamp data is unavailable
     out = Path("rdc_analysis_results.json")
     result = dashboard.model_dump()
-    result["data_source"] = "gdp_api"
-    result["note"] = ("SLA timing averages (hrs over SLA, gate->receiving gaps) "
-                      "require CSV upload — not available via GDP API.")
+    result["data_source"] = "gdp_ops"
     out.write_text(json.dumps(result, indent=2))
 
     s = dashboard.summary
     print("\nDONE")
     print(f"  Total Exception Records : {s.total_misses:,}")
     print(f"  OBSL Miss Units         : {s.total_obsl_miss_units:,}")
-    print(f"  Putaway SLA (miss count): {s.putaway_sla_miss_count:,}")
+    print(f"  Putaway SLA miss count  : {s.putaway_sla_miss_count:,}")
     print(f"  Unload SLA Drop         : {s.unload_sla_drop_count:,}")
     print(f"  Unload SLA Live         : {s.unload_sla_live_count:,}")
     print(f"  RDC Workload            : {s.rdc_workload_count:,}")
+    print(f"  Avg Gate→Receiving hrs  : {s.avg_gate_to_receiving_hours}")
+    print(f"  Avg Putaway over SLA    : {s.avg_putaway_sla_hours_over}")
     print(f"  Saved: {out}")
-    print()
-    print("NOTE: Timestamp-based SLA averages require CSV upload.")
-    print("      Use the 'Upload CSV' tab for full timing analysis.")
 
 
 if __name__ == "__main__":

@@ -92,13 +92,13 @@ async def upload_csv(
             miss_sub_reason=miss_sub_reason if miss_sub_reason else None
         )
         
+        data = dashboard.model_dump()
+        data["data_source"] = "csv_upload"
+
         # Return rendered template with embedded data
         return templates.TemplateResponse(
             "dashboard.html",
-            {
-                "request": request,
-                "data": dashboard.model_dump()
-            }
+            {"request": request, "data": data}
         )
     
     except Exception as e:
@@ -131,10 +131,14 @@ async def fetch_from_gdp(
         )
 
     try:
-        logger.info(f"GDP fetch: DC {dc_number}  {start_date} -> {end_date}")
-        # Run the blocking httpx pagination in a thread so the event loop stays free
+        logger.info(f"GDP fetch: DC {dc_number}  {start_date} -> {end_date}  "
+                   f"sub={miss_sub_reason} reason={miss_reason}")
+        # Pass filters server-side so only relevant store-level rows come back
+        # (much faster than fetching all rows and filtering client-side)
         rows = await asyncio.to_thread(
-            fetch_all_pages, token, start_date, end_date, dc_number
+            fetch_all_pages, token, start_date, end_date, dc_number,
+            miss_sub_reason or None,
+            miss_reason or None,
         )
 
         if not rows:
@@ -155,11 +159,9 @@ async def fetch_from_gdp(
         )
 
         data = dashboard.model_dump()
-        data["data_source"] = "gdp_api"
-        data["gdp_note"] = (
-            "SLA timing gaps (avg hrs over deadline) require CSV upload — "
-            "timestamps are not available via the GDP GraphQL API."
-        )
+        # operationsMissedCases returns store-level data with all timestamps
+        # so no warning banner needed
+        data["data_source"] = "gdp_ops"
 
         logger.info(f"GDP fetch complete: {len(rows):,} rows, DC {dc_number}")
         return templates.TemplateResponse(
