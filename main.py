@@ -1,6 +1,7 @@
 """RDC Fill Rate Dashboard - FastAPI Application."""
 import os
 import logging
+import asyncio
 from datetime import datetime
 from typing import Optional
 
@@ -131,7 +132,10 @@ async def fetch_from_gdp(
 
     try:
         logger.info(f"GDP fetch: DC {dc_number}  {start_date} -> {end_date}")
-        rows = fetch_all_pages(token, start_date, end_date, dc_number)
+        # Run the blocking httpx pagination in a thread so the event loop stays free
+        rows = await asyncio.to_thread(
+            fetch_all_pages, token, start_date, end_date, dc_number
+        )
 
         if not rows:
             return HTMLResponse(
