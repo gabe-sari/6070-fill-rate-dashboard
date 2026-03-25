@@ -4,174 +4,119 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RDC Fill Rate Dashboard - DC 6070</title>
-    
-    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
             theme: {
                 extend: {
                     colors: {
-                        'walmart-blue': {
-                            10: '#e6f0ff',
-                            50: '#b3d1ff',
-                            100: '#0053e2',
-                            110: '#0047c7',
-                            130: '#002f85',
-                        },
-                        'walmart-spark': {
-                            10: '#fff7e6',
-                            100: '#ffc220',
-                            140: '#995213',
-                        },
-                        'walmart-gray': {
-                            5: '#fafafa',
-                            10: '#f5f5f5',
-                            50: '#e0e0e0',
-                            100: '#bebebe',
-                            160: '#3d3d3d',
-                        },
-                        'walmart-red': {
-                            10: '#ffe6e6',
-                            100: '#ea1100',
-                        },
-                        'walmart-green': {
-                            10: '#e6f5e6',
-                            100: '#2a8703',
-                        },
+                        'wblue':  { 10: '#e6f0ff', 100: '#0053e2', 110: '#0047c7', 130: '#002f85' },
+                        'wspark': { 10: '#fff7e6', 100: '#ffc220', 140: '#995213' },
+                        'wgray':  { 5: '#fafafa', 10: '#f5f5f5', 50: '#e0e0e0', 100: '#bebebe', 160: '#3d3d3d' },
+                        'wred':   { 10: '#ffe6e6', 100: '#ea1100' },
+                        'wgreen': { 10: '#e6f5e6', 100: '#2a8703' },
                     }
                 }
             }
         }
     </script>
-    
-    <!-- HTMX -->
-    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
-    
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
-    
-    <!-- Custom styles -->
     <style>
-        .chart-container {
-            position: relative;
-            height: 300px;
-            margin-bottom: 2rem;
-        }
-        .stat-card {
-            transition: all 0.3s ease;
-        }
-        .stat-card:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-        }
+        .spin { animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        #loading { display: none; }
+        #loading.active { display: flex; }
     </style>
 </head>
-<body class="bg-walmart-gray-5">
-    
+<body class="bg-wgray-5 min-h-screen">
+
     <!-- Header -->
-    <header class="bg-walmart-blue-100 text-white shadow-lg">
-        <div class="container mx-auto px-4 py-6">
-            <h1 class="text-3xl font-bold">🐶 RDC Fill Rate Dashboard</h1>
-            <p class="text-walmart-blue-10 mt-2">DC 6070 - End2End Fill Rate Exception Analysis</p>
+    <header class="bg-wblue-100 text-white shadow-lg">
+        <div class="container mx-auto px-4 py-5">
+            <h1 class="text-3xl font-bold">&#x1F436; RDC Fill Rate Dashboard</h1>
+            <p class="text-wblue-10 mt-1 text-sm">DC 6070 &mdash; End2End Fill Rate Exception Analysis</p>
         </div>
     </header>
-    
+
     <main class="container mx-auto px-4 py-8">
-        
-        <!-- Data Source Selection -->
-        <div class="bg-white rounded-lg shadow-md p-6 mb-8">
-            <h2 class="text-2xl font-bold text-walmart-gray-160 mb-4">📊 Data Source</h2>
-            
+
+        <!-- Data Source Cards -->
+        <div class="bg-white rounded-xl shadow p-6 mb-6">
+            <h2 class="text-xl font-bold text-wgray-160 mb-5">&#x1F4CA; Data Source</h2>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                
-                <!-- GDP Integration -->
+
                 {% if has_gdp_token %}
-                <div class="border-2 border-walmart-blue-100 rounded-lg p-4">
-                    <h3 class="font-bold text-lg mb-3 text-walmart-blue-100">🌐 Fetch from GDP</h3>
-                    <form id="gdp-form"
-                          hx-post="/api/fetch-gdp"
-                          hx-target="#dashboard-content"
-                          hx-indicator="#loading"
-                          hx-timeout="120000">
+                <!-- GDP Fetch -->
+                <div class="border-2 border-wblue-100 rounded-xl p-5">
+                    <h3 class="font-bold text-lg text-wblue-100 mb-4">&#x1F310; Fetch from GDP</h3>
+                    <form id="gdp-form" onsubmit="submitGDP(event)">
                         <div class="space-y-3">
                             <div>
-                                <label class="block text-sm font-medium text-walmart-gray-160 mb-1">Start Date</label>
-                                <input type="date" name="start_date" required
-                                    class="w-full px-3 py-2 border border-walmart-gray-50 rounded-md focus:ring-2 focus:ring-walmart-blue-100 focus:border-transparent">
+                                <label class="block text-sm font-semibold text-wgray-160 mb-1">Start Date</label>
+                                <input type="date" name="start_date" id="start_date" required
+                                    class="w-full px-3 py-2 border border-wgray-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-wblue-100">
                             </div>
                             <div>
-                                <label class="block text-sm font-medium text-walmart-gray-160 mb-1">End Date</label>
-                                <input type="date" name="end_date" required
-                                    class="w-full px-3 py-2 border border-walmart-gray-50 rounded-md focus:ring-2 focus:ring-walmart-blue-100 focus:border-transparent">
+                                <label class="block text-sm font-semibold text-wgray-160 mb-1">End Date</label>
+                                <input type="date" name="end_date" id="end_date" required
+                                    class="w-full px-3 py-2 border border-wgray-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-wblue-100">
                             </div>
                             <div>
-                                <label class="block text-sm font-medium text-walmart-gray-160 mb-1">DC Number</label>
+                                <label class="block text-sm font-semibold text-wgray-160 mb-1">DC Number</label>
                                 <input type="number" name="dc_number" value="6070"
-                                    class="w-full px-3 py-2 border border-walmart-gray-50 rounded-md focus:ring-2 focus:ring-walmart-blue-100 focus:border-transparent">
+                                    class="w-full px-3 py-2 border border-wgray-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-wblue-100">
                             </div>
                             <button type="submit"
-                                class="w-full bg-walmart-blue-100 text-white py-2 px-4 rounded-md hover:bg-walmart-blue-110 transition-colors font-semibold">
-                                🚀 Fetch Data
+                                class="w-full bg-wblue-100 hover:bg-wblue-110 active:bg-wblue-130 text-white font-bold py-2.5 px-4 rounded-lg transition-colors">
+                                &#x1F680; Fetch Data
                             </button>
                         </div>
                     </form>
-                    <p class="text-xs text-walmart-gray-100 mt-2">Note: large date ranges may take ~30 seconds to load.</p>
+                    <p class="text-xs text-wgray-100 mt-2">Large date ranges may take ~30 s to load.</p>
                 </div>
                 {% else %}
-                <div class="border-2 border-walmart-gray-100 rounded-lg p-4 bg-walmart-gray-10">
-                    <h3 class="font-bold text-lg mb-3 text-walmart-gray-100">🌐 GDP Integration</h3>
-                    <p class="text-walmart-gray-160 text-sm mb-2">Not configured. Set SSOTOKEN in .env file to enable.</p>
-                    <p class="text-xs text-walmart-gray-100">You can still upload CSV files manually.</p>
+                <div class="border-2 border-wgray-50 rounded-xl p-5 bg-wgray-10">
+                    <h3 class="font-bold text-lg text-wgray-100 mb-2">&#x1F310; GDP Integration</h3>
+                    <p class="text-sm text-wgray-160">Not configured &mdash; set <code>SSOTOKEN</code> in <code>.env</code> to enable.</p>
                 </div>
                 {% endif %}
-                
+
                 <!-- CSV Upload -->
-                <div class="border-2 border-walmart-spark-100 rounded-lg p-4">
-                    <h3 class="font-bold text-lg mb-3 text-walmart-spark-140">📁 Upload CSV</h3>
-                    <form id="csv-form" hx-post="/api/upload-csv" hx-encoding="multipart/form-data" hx-target="#dashboard-content" hx-indicator="#loading">
+                <div class="border-2 border-wspark-100 rounded-xl p-5">
+                    <h3 class="font-bold text-lg text-wspark-140 mb-4">&#x1F4C1; Upload CSV</h3>
+                    <form id="csv-form" onsubmit="submitCSV(event)">
                         <div class="space-y-3">
                             <div>
-                                <label class="block text-sm font-medium text-walmart-gray-160 mb-1">Select CSV File</label>
-                                <input type="file" 
-                                       id="csv-file-input"
-                                       name="file" 
-                                       accept=".csv" 
-                                       required
-                                    class="block w-full text-sm text-walmart-gray-160
-                                           file:mr-4 file:py-2 file:px-4
-                                           file:rounded-md file:border-0
-                                           file:text-sm file:font-semibold
-                                           file:bg-walmart-spark-100 file:text-walmart-gray-160
-                                           hover:file:bg-walmart-spark-140 hover:file:text-white
-                                           file:cursor-pointer cursor-pointer">
+                                <label class="block text-sm font-semibold text-wgray-160 mb-1">Select CSV File</label>
+                                <input type="file" name="file" accept=".csv" required
+                                    class="block w-full text-sm text-wgray-160
+                                           file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0
+                                           file:font-semibold file:bg-wspark-100 file:text-wgray-160
+                                           hover:file:bg-wspark-140 hover:file:text-white file:cursor-pointer">
                             </div>
                             <button type="submit"
-                                class="w-full bg-walmart-spark-100 text-walmart-gray-160 py-2 px-4 rounded-md hover:bg-walmart-spark-140 hover:text-white transition-colors font-semibold">
-                                📤 Upload & Analyze
+                                class="w-full bg-wspark-100 hover:bg-wspark-140 hover:text-white text-wgray-160 font-bold py-2.5 px-4 rounded-lg transition-colors">
+                                &#x1F4E4; Upload &amp; Analyze
                             </button>
                         </div>
                     </form>
                 </div>
             </div>
-            
+
             <!-- Filters -->
-            <div class="mt-6 pt-6 border-t border-walmart-gray-50">
-                <h3 class="font-bold text-lg mb-3 text-walmart-gray-160">🔍 Filters</h3>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4" id="filters">
+            <div class="mt-6 pt-5 border-t border-wgray-50">
+                <h3 class="font-semibold text-wgray-160 mb-3">&#x1F50D; Filters</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
-                        <label class="block text-sm font-medium text-walmart-gray-160 mb-1">GHD Type</label>
-                        <select name="ghd_type" form="gdp-form" 
-                            class="w-full px-3 py-2 border border-walmart-gray-50 rounded-md focus:ring-2 focus:ring-walmart-blue-100">
+                        <label class="block text-sm font-semibold text-wgray-160 mb-1">GHD Type</label>
+                        <select id="f-ghd" class="w-full px-3 py-2 border border-wgray-50 rounded-lg">
                             <option value="">All Types</option>
                             <option value="BREAKPACK">Breakpack</option>
                             <option value="CONVEYABLE">Conveyable</option>
                         </select>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-walmart-gray-160 mb-1">Miss Reason</label>
-                        <select name="miss_reason" form="gdp-form"
-                            class="w-full px-3 py-2 border border-walmart-gray-50 rounded-md focus:ring-2 focus:ring-walmart-blue-100">
+                        <label class="block text-sm font-semibold text-wgray-160 mb-1">Miss Reason</label>
+                        <select id="f-reason" class="w-full px-3 py-2 border border-wgray-50 rounded-lg">
                             <option value="">All Reasons</option>
                             <option value="DC OPS">DC OPS</option>
                             <option value="RDC WORKLOAD NOT COMPLETE">RDC Workload Not Complete</option>
@@ -179,82 +124,132 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-walmart-gray-160 mb-1">Miss Sub Reason</label>
-                        <select name="miss_sub_reason" form="gdp-form"
-                            class="w-full px-3 py-2 border border-walmart-gray-50 rounded-md focus:ring-2 focus:ring-walmart-blue-100">
+                        <label class="block text-sm font-semibold text-wgray-160 mb-1">Miss Sub Reason</label>
+                        <select id="f-subreason" class="w-full px-3 py-2 border border-wgray-50 rounded-lg">
                             <option value="">All Sub Reasons</option>
                             <option value="Frozen Slot">Frozen Slot</option>
                             <option value="RDC Voids">RDC Voids</option>
                             <option value="RDC WORKLOAD NOT COMPLETE">RDC Workload Not Complete</option>
-                            <option value="Putaway SLA">Putaway SLA</option>
-                            <option value="Unload SLA Drop">Unload SLA Drop</option>
-                            <option value="Unload SLA Live">Unload SLA Live</option>
+                            <option value="PUTAWAY SLA">Putaway SLA</option>
+                            <option value="UNLOAD SLA DROP">Unload SLA Drop</option>
+                            <option value="UNLOAD SLA LIVE">Unload SLA Live</option>
                         </select>
                     </div>
                 </div>
-                <!-- Also add filters to CSV form -->
-                <input type="hidden" name="ghd_type" form="csv-form" value="">
-                <input type="hidden" name="miss_reason" form="csv-form" value="">
-                <input type="hidden" name="miss_sub_reason" form="csv-form" value="">
             </div>
         </div>
-        
-        <!-- Loading Indicator -->
-        <div id="loading" class="htmx-indicator fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div class="bg-white rounded-lg p-8 text-center">
-                <div class="animate-spin rounded-full h-16 w-16 border-b-4 border-walmart-blue-100 mx-auto mb-4"></div>
-                <p class="text-walmart-gray-160 font-semibold">Loading data...</p>
+
+        <!-- Loading Overlay -->
+        <div id="loading" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+            <div class="bg-white rounded-2xl p-10 text-center shadow-2xl">
+                <div class="spin w-14 h-14 border-4 border-wgray-50 border-t-wblue-100 rounded-full mx-auto mb-4"></div>
+                <p class="text-wgray-160 font-bold text-lg" id="loading-msg">Fetching data&hellip;</p>
+                <p class="text-wgray-100 text-sm mt-1">This may take ~30 seconds for a full week</p>
             </div>
         </div>
-        
-        <!-- Dashboard Content -->
+
+        <!-- Dashboard Output -->
         <div id="dashboard-content">
-            <div class="bg-walmart-blue-10 border-2 border-walmart-blue-100 rounded-lg p-8 text-center">
-                <p class="text-walmart-gray-160 text-lg">👆 Select a data source above to get started!</p>
+            <div class="bg-wblue-10 border-2 border-wblue-100 rounded-xl p-10 text-center">
+                <p class="text-wgray-160 text-lg">&#x1F446; Select a data source above to get started!</p>
             </div>
         </div>
-        
+
     </main>
-    
-    <!-- Footer -->
-    <footer class="bg-walmart-gray-160 text-white mt-12 py-6">
-        <div class="container mx-auto px-4 text-center">
-            <p>Built with 🐶💙 by Code Puppy | Walmart DC 6070</p>
+
+    <footer class="bg-wgray-160 text-white mt-12 py-5">
+        <div class="container mx-auto px-4 text-center text-sm">
+            Built with &#x1F436;&#x1F499; by Code Puppy &mdash; Walmart DC 6070
         </div>
     </footer>
-    
+
     <script>
-        // Sync filter values between forms
-        document.querySelectorAll('select[name="ghd_type"], select[name="miss_reason"], select[name="miss_sub_reason"]').forEach(select => {
-            select.addEventListener('change', (e) => {
-                const name = e.target.name;
-                const value = e.target.value;
-                
-                // Update CSV form hidden inputs
-                const csvInput = document.querySelector(`input[name="${name}"][form="csv-form"]`);
-                if (csvInput) {
-                    csvInput.value = value;
-                }
-            });
+    // ── Helpers ─────────────────────────────────────────────────────────────
+    function setLoading(on, msg) {
+        const el = document.getElementById('loading');
+        el.classList.toggle('active', on);
+        if (msg) document.getElementById('loading-msg').textContent = msg;
+    }
+
+    // Re-execute <script> tags inside injected HTML (innerHTML skips them)
+    function injectHTML(targetId, html) {
+        const target = document.getElementById(targetId);
+        target.innerHTML = html;
+        target.querySelectorAll('script').forEach(old => {
+            const s = document.createElement('script');
+            s.textContent = old.textContent;
+            old.replaceWith(s);
         });
-        
-        // Set default dates to current week
+    }
+
+    function showError(msg) {
+        injectHTML('dashboard-content',
+            `<div class="bg-wred-10 border border-wred-100 text-wred-100 rounded-xl p-6">
+               <strong>Error:</strong> ${msg}
+             </div>`);
+    }
+
+    function getFilters() {
+        return {
+            ghd_type:      document.getElementById('f-ghd').value,
+            miss_reason:   document.getElementById('f-reason').value,
+            miss_sub_reason: document.getElementById('f-subreason').value,
+        };
+    }
+
+    // ── GDP Fetch ────────────────────────────────────────────────────────────
+    async function submitGDP(event) {
+        event.preventDefault();
+        const fd = new FormData(document.getElementById('gdp-form'));
+        const filters = getFilters();
+        Object.entries(filters).forEach(([k, v]) => fd.set(k, v));
+
+        setLoading(true, 'Fetching data from GDP\u2026');
+        try {
+            const resp = await fetch('/api/fetch-gdp', { method: 'POST', body: fd });
+            const html = await resp.text();
+            injectHTML('dashboard-content', html);
+        } catch (err) {
+            showError(err.toString());
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    // ── CSV Upload ───────────────────────────────────────────────────────────
+    async function submitCSV(event) {
+        event.preventDefault();
+        const fd = new FormData(document.getElementById('csv-form'));
+        const filters = getFilters();
+        Object.entries(filters).forEach(([k, v]) => fd.set(k, v));
+
+        setLoading(true, 'Analyzing CSV\u2026');
+        try {
+            const resp = await fetch('/api/upload-csv', { method: 'POST', body: fd });
+            const html = await resp.text();
+            injectHTML('dashboard-content', html);
+        } catch (err) {
+            showError(err.toString());
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    // ── Default dates: current Mon–Sun ───────────────────────────────────────
+    (function() {
         const today = new Date();
-        const monday = new Date(today);
-        monday.setDate(today.getDate() - today.getDay() + 1);
-        const sunday = new Date(monday);
-        sunday.setDate(monday.getDate() + 6);
-        
-        const startInput = document.querySelector('input[name="start_date"]');
-        const endInput = document.querySelector('input[name="end_date"]');
-        
-        if (startInput) {
-            startInput.value = monday.toISOString().split('T')[0];
-        }
-        if (endInput) {
-            endInput.value = sunday.toISOString().split('T')[0];
-        }
+        const day   = today.getDay() || 7;          // Sun=7
+        const mon   = new Date(today);
+        mon.setDate(today.getDate() - day + 1);
+        const sun   = new Date(mon);
+        sun.setDate(mon.getDate() + 6);
+        const fmt = d => d.toISOString().slice(0, 10);
+        const s = document.getElementById('start_date');
+        const e = document.getElementById('end_date');
+        if (s) s.value = fmt(mon);
+        if (e) e.value = fmt(sun);
+    })();
     </script>
-    
+
 </body>
 </html>
