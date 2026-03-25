@@ -197,32 +197,86 @@ function buildSummaryTab() {
     </div>`;
 }
 
-// ── Columns definition for table + CSV ────────────────────────────────────────────────
+// ── Group store-level records -> one row per (item_number, review_date) ───────────
+// Raw store-level records are kept in `records` for CSV export.
+// The table shows aggregated rows so DC can focus on item-level process failures.
+function groupByItemDate(recs) {
+    const map = new Map();
+    recs.forEach(r => {
+        const key = `${r.item_number}||${r.review_date}`;
+        if (!map.has(key)) {
+            map.set(key, {
+                review_date:               r.review_date,
+                item_number:               r.item_number,
+                item_description:          r.item_description,
+                obsl_miss:                 0,
+                stores_affected:           new Set(),
+                miss_reason:               r.miss_reason,
+                miss_sub_reason:           r.miss_sub_reason,
+                ghd_type:                  r.ghd_type,
+                pack_type:                 r.pack_type,
+                delivery_type:             r.delivery_type,
+                gate_in_timestamp:         null,
+                receiving_timestamp:       null,
+                putaway_timestamp:         null,
+                gate_to_receiving_hrs:     [],
+                receiving_to_putaway_hrs:  [],
+                putaway_sla_miss:          false,
+                unload_sla_drop_miss:      false,
+                unload_sla_live_miss:      false,
+            });
+        }
+        const g = map.get(key);
+        g.obsl_miss += (r.obsl_miss || 0);
+        if (r.store_number) g.stores_affected.add(r.store_number);
+        if (!g.gate_in_timestamp   && r.gate_in_timestamp)   g.gate_in_timestamp   = r.gate_in_timestamp;
+        if (!g.receiving_timestamp && r.receiving_timestamp) g.receiving_timestamp = r.receiving_timestamp;
+        if (!g.putaway_timestamp   && r.putaway_timestamp)   g.putaway_timestamp   = r.putaway_timestamp;
+        if (r.gate_to_receiving_hours   != null) g.gate_to_receiving_hrs.push(r.gate_to_receiving_hours);
+        if (r.receiving_to_putaway_hours != null) g.receiving_to_putaway_hrs.push(r.receiving_to_putaway_hours);
+        if (r.putaway_sla_miss)      g.putaway_sla_miss      = true;
+        if (r.unload_sla_drop_miss)  g.unload_sla_drop_miss  = true;
+        if (r.unload_sla_live_miss)  g.unload_sla_live_miss  = true;
+    });
+    // Flatten: convert Sets to counts, arrays to averages
+    return Array.from(map.values()).map(g => ({
+        ...g,
+        stores_affected:          g.stores_affected.size,
+        gate_to_receiving_hours:  g.gate_to_receiving_hrs.length
+            ? g.gate_to_receiving_hrs.reduce((a,b)=>a+b,0)/g.gate_to_receiving_hrs.length : null,
+        receiving_to_putaway_hours: g.receiving_to_putaway_hrs.length
+            ? g.receiving_to_putaway_hrs.reduce((a,b)=>a+b,0)/g.receiving_to_putaway_hrs.length : null,
+    }));
+}
+
+const groupedRecords = groupByItemDate(records);
+
+// ── Columns definition for table ─────────────────────────────────────────────────────
 const COLS = [
-    { key:'review_date',           label:'Review Date',        type:'str'  },
-    { key:'item_number',           label:'Item #',             type:'str'  },
-    { key:'item_description',      label:'Description',        type:'str'  },
-    { key:'store_number',          label:'Store #',            type:'num'  },
-    { key:'obsl_miss',             label:'OBSL Miss',          type:'num'  },
-    { key:'miss_reason',           label:'Miss Reason',        type:'str'  },
-    { key:'miss_sub_reason',       label:'Sub Reason',         type:'str'  },
-    { key:'ghd_type',              label:'GHD Type',           type:'str'  },
-    { key:'pack_type',             label:'Pack Type',          type:'str'  },
-    { key:'delivery_type',         label:'Del Type',           type:'str'  },
-    { key:'gate_in_timestamp',     label:'Gate-In',            type:'str'  },
-    { key:'receiving_timestamp',   label:'Receiving',          type:'str'  },
-    { key:'putaway_timestamp',     label:'Putaway',            type:'str'  },
-    { key:'gate_to_receiving_hours', label:'Gate→Rcv (h)',   type:'num'  },
-    { key:'receiving_to_putaway_hours', label:'Rcv→Put (h)', type:'num'  },
+    { key:'review_date',               label:'Review Date',     type:'str' },
+    { key:'item_number',               label:'Item #',          type:'str' },
+    { key:'item_description',          label:'Description',     type:'str' },
+    { key:'stores_affected',           label:'Stores Hit',      type:'num' },
+    { key:'obsl_miss',                 label:'Total OBSL Miss', type:'num' },
+    { key:'miss_reason',               label:'Miss Reason',     type:'str' },
+    { key:'miss_sub_reason',           label:'Sub Reason',      type:'str' },
+    { key:'ghd_type',                  label:'GHD Type',        type:'str' },
+    { key:'pack_type',                 label:'Pack Type',       type:'str' },
+    { key:'delivery_type',             label:'Del Type',        type:'str' },
+    { key:'gate_in_timestamp',         label:'Gate-In',         type:'str' },
+    { key:'receiving_timestamp',       label:'Receiving',       type:'str' },
+    { key:'putaway_timestamp',         label:'Putaway',         type:'str' },
+    { key:'gate_to_receiving_hours',   label:'Gate→Rcv (h)',  type:'num' },
+    { key:'receiving_to_putaway_hours',label:'Rcv→Put (h)',  type:'num' },
 ];
 
 // ── Sorting state ─────────────────────────────────────────────────────────────────────
 let sortCol = 'obsl_miss', sortDir = 'desc';
 
 function sortedRecords() {
-    const col  = COLS.find(c => c.key === sortCol);
+    const col   = COLS.find(c => c.key === sortCol);
     const isNum = col && col.type === 'num';
-    return [...records].sort((a, b) => {
+    return [...groupedRecords].sort((a, b) => {
         const av = a[sortCol] ?? (isNum ? -Infinity : '');
         const bv = b[sortCol] ?? (isNum ? -Infinity : '');
         const cmp = isNum ? Number(av) - Number(bv)
@@ -237,20 +291,22 @@ function renderTableBody() {
     tbody.innerHTML = sortedRecords().map(r => `
     <tr class="hover:bg-gray-50 border-b border-gray-100 text-sm">
         <td class="px-3 py-2 whitespace-nowrap">${esc(r.review_date)}</td>
-        <td class="px-3 py-2 font-mono">${esc(r.item_number)}</td>
-        <td class="px-3 py-2 max-w-[160px] truncate" title="${esc(r.item_description)}">${esc(r.item_description)}</td>
-        <td class="px-3 py-2">${esc(r.store_number ?? '—')}</td>
-        <td class="px-3 py-2 text-right font-semibold">${N(r.obsl_miss)}</td>
-        <td class="px-3 py-2">${esc(r.miss_reason ?? '')}</td>
-        <td class="px-3 py-2">${esc(r.miss_sub_reason ?? '')}</td>
+        <td class="px-3 py-2 font-mono text-blue-700 font-semibold">${esc(r.item_number)}</td>
+        <td class="px-3 py-2 max-w-[180px] truncate" title="${esc(r.item_description)}">${esc(r.item_description)}</td>
+        <td class="px-3 py-2 text-center">
+            <span class="inline-block bg-gray-100 text-gray-600 text-xs font-semibold px-2 py-0.5 rounded-full">${r.stores_affected}</span>
+        </td>
+        <td class="px-3 py-2 text-right font-bold text-red-700">${N(r.obsl_miss)}</td>
+        <td class="px-3 py-2 text-xs">${esc(r.miss_reason ?? '')}</td>
+        <td class="px-3 py-2 text-xs">${esc(r.miss_sub_reason ?? '')}</td>
         <td class="px-3 py-2">${ghdBadge(r.ghd_type)}</td>
-        <td class="px-3 py-2">${esc(r.pack_type ?? '—')}</td>
-        <td class="px-3 py-2">${esc(r.delivery_type ?? '—')}</td>
-        <td class="px-3 py-2 whitespace-nowrap text-xs">${esc(r.gate_in_timestamp ?? '—')}</td>
-        <td class="px-3 py-2 whitespace-nowrap text-xs">${esc(r.receiving_timestamp ?? '—')}</td>
-        <td class="px-3 py-2 whitespace-nowrap text-xs">${esc(r.putaway_timestamp ?? '—')}</td>
-        <td class="px-3 py-2 text-right">${F1(r.gate_to_receiving_hours)}</td>
-        <td class="px-3 py-2 text-right">${F1(r.receiving_to_putaway_hours)}</td>
+        <td class="px-3 py-2 text-xs">${esc(r.pack_type ?? '\u2014')}</td>
+        <td class="px-3 py-2 text-xs">${esc(r.delivery_type ?? '\u2014')}</td>
+        <td class="px-3 py-2 whitespace-nowrap text-xs text-gray-500">${esc(r.gate_in_timestamp ?? '\u2014')}</td>
+        <td class="px-3 py-2 whitespace-nowrap text-xs text-gray-500">${esc(r.receiving_timestamp ?? '\u2014')}</td>
+        <td class="px-3 py-2 whitespace-nowrap text-xs text-gray-500">${esc(r.putaway_timestamp ?? '\u2014')}</td>
+        <td class="px-3 py-2 text-right text-xs">${F1(r.gate_to_receiving_hours)}</td>
+        <td class="px-3 py-2 text-right text-xs">${F1(r.receiving_to_putaway_hours)}</td>
     </tr>`).join('');
     updateSortIndicators();
 }
@@ -323,7 +379,13 @@ function buildRecordsTab() {
 
     return `
     <div class="flex items-center justify-between mb-4">
-        <p class="text-sm text-gray-500">${records.length.toLocaleString()} total records &mdash; sorted by <span id="sort-label" class="font-semibold text-gray-700">OBSL Miss ↓</span></p>
+        <div>
+            <p class="text-sm text-gray-700 font-semibold">
+                ${groupedRecords.length.toLocaleString()} item events
+                <span class="text-gray-400 font-normal">(${records.length.toLocaleString()} store-level records &mdash; exported in full CSV)</span>
+            </p>
+            <p class="text-xs text-gray-400">Each row = one item on one review date &mdash; sorted by Total OBSL Miss &#x2193;</p>
+        </div>
         <button onclick="exportCSV()"
             class="bg-green-600 hover:bg-green-700 text-white text-sm font-bold px-4 py-2 rounded-lg flex items-center gap-2 transition-colors">
             &#x2B07; Export Full Dataset CSV
@@ -349,7 +411,7 @@ const tabInactive= 'bg-gray-100 text-gray-500 border-transparent hover:text-gray
 const html = `
 <div class="flex gap-1 mb-0">
     <button class="${tabBtnCls} ${tabActive}" data-tab="summary">&#x1F4CA; Summary</button>
-    <button class="${tabBtnCls} ${tabInactive}" data-tab="records">&#x1F4DD; Records (${records.length.toLocaleString()})</button>
+    <button class="${tabBtnCls} ${tabInactive}" data-tab="records">&#x1F4DD; Records (${groupedRecords.length.toLocaleString()} items)</button>
 </div>
 <div class="bg-white border-t-2 border-blue-600 rounded-b-xl rounded-tr-xl shadow p-6">
     <div id="tab-summary">${buildSummaryTab()}</div>
