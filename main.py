@@ -9,6 +9,7 @@ from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Form
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
 from fetch_gdp import fetch_all_pages, rows_to_dataframe
@@ -32,6 +33,14 @@ app = FastAPI(
     version="1.0.0"
 )
 
+# CORS — allow browser extension (chrome-extension://*) and localhost
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],   # extension origin is chrome-extension://...
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+)
+
 # Mount static files
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
@@ -42,7 +51,14 @@ templates = Jinja2Templates(directory="templates")
 data_processor = DataProcessor()
 
 # GDP token from env (set via .env or environment variable)
+# _live_token holds the most recent token pushed by the browser extension.
+# It takes priority over .env so the extension works without a server restart.
+_live_token: str | None = None
+_live_token_synced_at: str | None = None
+
 def _get_gdp_token() -> str | None:
+    if _live_token:
+        return _live_token
     return os.environ.get("SSOTOKEN", "").strip() or None
 
 
@@ -208,6 +224,50 @@ async def health_check():
         "status": "healthy",
         "gdp_token_configured": bool(_get_gdp_token()),
         "timestamp": datetime.now().isoformat()
+    }
+
+
+@app.post("/api/update-token")
+async def update_token(payload: dict):
+    """Receive a fresh SSOTOKEN from the browser extension.
+
+    The extension POSTs {token, synced_at} whenever it sees a request
+    to api.obsl.walmart.com — no user action required.
+    """
+    global _live_token, _live_token_synced_at
+    token = (payload.get("token") or "").strip()
+    if not token:
+        raise HTTPException(status_code=400, detail="token field is required")
+
+    _live_token          = token
+    _live_token_synced_at = payload.get("synced_at") or datetime.now().isoformat()
+
+    logger.info(f"Extension synced token  preview={token[:20]}...  at={_live_token_synced_at}")
+    return {"status": "ok", "preview": token[:20] + "..."}
+
+
+@app.get("/api/token-status")
+async def token_status():
+    """Let the extension popup query whether the dashboard has a live token."""
+    token     = _live_token
+    synced_at = _live_token_synced_at
+    age_s     = None
+    if synced_at:
+        try:
+            from datetime import timezone
+            synced_dt = datetime.fromisoformat(synced_at)
+            # Make both offset-aware for safe subtraction
+            if synced_dt.tzinfo is None:
+                synced_dt = synced_dt.replace(tzinfo=timezone.utc)
+            age_s = (datetime.now(timezone.utc) - synced_dt).total_seconds()
+        except Exception:
+            pass
+    return {
+        "token_set":        bool(token),
+        "token_preview":    (token[:20] + "...") if token else None,
+        "last_synced_at":   synced_at,
+        "token_age_seconds": age_s,
+        "source":           "extension" if _live_token else ("env" if os.environ.get("SSOTOKEN") else "none"),
     }
 
 
