@@ -65,6 +65,24 @@
                                 <input type="number" name="dc_number" value="6070"
                                     class="w-full px-3 py-2 border border-wgray-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-wblue-100">
                             </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-wgray-160 mb-1">
+                                    SSOTOKEN
+                                    {% if token_in_env %}
+                                    <span class="ml-1 text-xs font-normal text-wgreen-100 bg-wgreen-10 px-1.5 py-0.5 rounded">&#x2713; loaded from .env</span>
+                                    {% else %}
+                                    <span class="ml-1 text-xs font-normal text-wred-100 bg-wred-10 px-1.5 py-0.5 rounded">&#x26A0; not in .env &mdash; paste below</span>
+                                    {% endif %}
+                                </label>
+                                <input type="text" name="ssotoken" id="ssotoken"
+                                    placeholder="Paste fresh token here to override .env"
+                                    autocomplete="off" spellcheck="false"
+                                    class="w-full px-3 py-2 border border-wgray-50 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-wblue-100">
+                                <p class="text-xs text-wgray-100 mt-1">
+                                    &#x1F4CB; Get it from <a href="https://gdp.walmart.com" target="_blank" class="text-wblue-100 underline">gdp.walmart.com</a>:
+                                    F12 &rarr; Network &rarr; any request &rarr; <code>ssotoken</code> header.
+                                </p>
+                            </div>
                             <button type="submit"
                                 class="w-full bg-wblue-100 hover:bg-wblue-110 active:bg-wblue-130 text-white font-bold py-2.5 px-4 rounded-lg transition-colors">
                                 &#x1F680; Fetch Data

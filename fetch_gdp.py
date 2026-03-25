@@ -229,9 +229,16 @@ def fetch_all_pages(
                 timeout=60,
             )
 
+            if resp.status_code == 401:
+                raise PermissionError(
+                    "GDP SSOTOKEN is expired or invalid (HTTP 401). "
+                    "Grab a fresh token from gdp.walmart.com: "
+                    "F12 \u2192 Network \u2192 any request \u2192 ssotoken request header."
+                )
             if resp.status_code != 200:
-                print(f"  HTTP {resp.status_code}: {resp.text[:300]}")
-                break
+                raise ConnectionError(
+                    f"GDP API returned HTTP {resp.status_code}: {resp.text[:300]}"
+                )
 
             data = resp.json()
             if data.get("errors"):

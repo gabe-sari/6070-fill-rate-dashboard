@@ -54,7 +54,8 @@ async def root(request: Request):
         "index.html",
         {
             "request": request,
-            "has_gdp_token": bool(token)
+            "has_gdp_token": True,   # always show GDP form; token can be pasted in UI
+            "token_in_env": bool(token),
         }
     )
 
@@ -117,15 +118,18 @@ async def fetch_from_gdp(
     dc_number: int = Form(6070),
     ghd_type: Optional[str] = Form(None),
     miss_reason: Optional[str] = Form(None),
-    miss_sub_reason: Optional[str] = Form(None)
+    miss_sub_reason: Optional[str] = Form(None),
+    ssotoken: Optional[str] = Form(None),   # user can paste fresh token directly
 ):
     """Fetch data from GDP GraphQL API and render dashboard."""
-    token = _get_gdp_token()
+    # Prefer the token the user pasted; fall back to env var
+    token = (ssotoken or "").strip() or _get_gdp_token()
     if not token:
         return HTMLResponse(
             content=(
                 '<div class="bg-red-50 border border-red-300 rounded-lg p-4 text-red-800">'
-                'GDP token not configured. Please set SSOTOKEN in your .env file.</div>'
+                '<strong>No SSOTOKEN found.</strong> Paste your token in the GDP form '
+                'or set <code>SSOTOKEN</code> in <code>.env</code>.</div>'
             ),
             status_code=503
         )
@@ -133,8 +137,6 @@ async def fetch_from_gdp(
     try:
         logger.info(f"GDP fetch: DC {dc_number}  {start_date} -> {end_date}  "
                    f"sub={miss_sub_reason} reason={miss_reason}")
-        # Pass filters server-side so only relevant store-level rows come back
-        # (much faster than fetching all rows and filtering client-side)
         rows = await asyncio.to_thread(
             fetch_all_pages, token, start_date, end_date, dc_number,
             miss_sub_reason or None,
@@ -145,7 +147,8 @@ async def fetch_from_gdp(
             return HTMLResponse(
                 content=(
                     '<div class="bg-yellow-50 border border-yellow-300 rounded-lg p-4 text-yellow-800">'
-                    f'No records found for DC {dc_number} between {start_date} and {end_date}.</div>'
+                    f'No records found for DC {dc_number} between {start_date} and {end_date}. '
+                    'Double-check your date range — GDP data may not be available yet for this period.</div>'
                 ),
                 status_code=200
             )
@@ -159,8 +162,6 @@ async def fetch_from_gdp(
         )
 
         data = dashboard.model_dump()
-        # operationsMissedCases returns store-level data with all timestamps
-        # so no warning banner needed
         data["data_source"] = "gdp_ops"
 
         logger.info(f"GDP fetch complete: {len(rows):,} rows, DC {dc_number}")
@@ -169,12 +170,32 @@ async def fetch_from_gdp(
             {"request": request, "data": data}
         )
 
+    except PermissionError as exc:
+        logger.warning(f"GDP 401: {exc}")
+        return HTMLResponse(
+            content=(
+                '<div class="bg-red-50 border-2 border-red-400 rounded-xl p-6 text-red-800">'
+                '<p class="font-bold text-lg mb-2">&#x1F512; GDP Token Expired (401 Unauthorized)</p>'
+                '<p class="mb-3">Your SSOTOKEN is no longer valid. GDP session tokens expire frequently.</p>'
+                '<p class="font-semibold mb-1">Get a fresh token in 30 seconds:</p>'
+                '<ol class="list-decimal list-inside space-y-1 text-sm ml-2">'
+                '<li>Open <a href="https://gdp.walmart.com" target="_blank" class="underline text-blue-700">gdp.walmart.com</a> in your browser</li>'
+                '<li>Press <strong>F12</strong> → go to the <strong>Network</strong> tab</li>'
+                '<li>Click any request to the API (e.g. a filter or page load)</li>'
+                '<li>Find the <strong><code>ssotoken</code></strong> request header — copy that value</li>'
+                '<li>Paste it into the <strong>SSOTOKEN</strong> field on the form and try again</li>'
+                '</ol>'
+                '</div>'
+            ),
+            status_code=200
+        )
+
     except Exception as exc:
         logger.error(f"GDP fetch error: {exc}", exc_info=True)
         return HTMLResponse(
             content=(
                 f'<div class="bg-red-50 border border-red-300 rounded-lg p-4 text-red-800">'
-                f'GDP fetch failed: {exc}</div>'
+                f'<strong>GDP fetch failed:</strong> {exc}</div>'
             ),
             status_code=500
         )
