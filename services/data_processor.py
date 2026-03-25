@@ -57,32 +57,29 @@ class DataProcessor:
         miss_sub_reason: Optional[str] = None
     ) -> pd.DataFrame:
         """Filter DataFrame based on criteria.
-        
-        Args:
-            df: Input DataFrame
-            ghd_type: Filter by GHD Type (BREAKPACK or CONVEYABLE)
-            miss_reason: Filter by Miss Reason
-            miss_sub_reason: Filter by Miss Sub Reason
-        
-        Returns:
-            Filtered DataFrame
+
+        Gracefully skips filters for columns that don't exist in the DataFrame
+        (e.g. GHD Type CD is not available from GDP API data).
         """
         filtered = df.copy()
-        
-        if ghd_type:
+
+        if ghd_type and "GHD Type CD" in filtered.columns:
             filtered = filtered[filtered["GHD Type CD"] == ghd_type]
-        
-        if miss_reason:
+
+        if miss_reason and "Miss Reason" in filtered.columns:
             filtered = filtered[filtered["Miss Reason"] == miss_reason]
-        
-        if miss_sub_reason:
-            filtered = filtered[filtered["Miss Sub Reason"] == miss_sub_reason]
-        
+
+        if miss_sub_reason and "Miss Sub Reason" in filtered.columns:
+            # Case-insensitive match so "Putaway SLA" == "PUTAWAY SLA"
+            filtered = filtered[
+                filtered["Miss Sub Reason"].str.upper().str.strip()
+                == miss_sub_reason.upper().strip()
+            ]
+
         logger.info(
-            f"Filtered from {len(df)} to {len(filtered)} records "
-            f"(GHD: {ghd_type}, Reason: {miss_reason}, Sub: {miss_sub_reason})"
+            f"Filtered {len(df):,} -> {len(filtered):,} records "
+            f"(GHD={ghd_type}, Reason={miss_reason}, Sub={miss_sub_reason})"
         )
-        
         return filtered
     
     def process_records(self, df: pd.DataFrame) -> List[FillRateRecord]:

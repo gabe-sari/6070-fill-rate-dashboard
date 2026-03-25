@@ -1,0 +1,16 @@
+{
+  "errors": [
+    {
+      "message": "Validation error of type FieldUndefined: Field 'storeNumber' in type 'CasesViewDto' is undefined @ 'storeItems/datas/storeNumber'",
+      "locations": [
+        {
+          "line": 5,
+          "column": 47
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    }
+  ]
+}

@@ -157,12 +157,13 @@ def rows_to_dataframe(rows: list[dict]) -> pd.DataFrame:
     }
     df = df.rename(columns={k: v for k, v in rename_map.items() if k in df.columns})
 
-    # Note: GDP doesn't expose timestamps via GraphQL.
-    # Receiving Timestamp, Gate In Timestamp, and Putaway Timestamp
-    # are only available in the CSV exports. SLA miss counts are derived
-    # from Miss Sub Reason values instead.
+    # Note: GDP doesn't expose timestamps or GHD Type via GraphQL.
+    # Receiving Timestamp, Gate In Timestamp, Putaway Timestamp, and GHD Type CD
+    # are only available in the CSV exports.
+    # SLA miss counts are derived from Miss Sub Reason values instead.
     for col in ("Receiving Timestamp", "Gate In Timestamp", "Putaway Timestamp",
-                "Pack Type", "GHD Type", "Store Number"):
+                "GHD Type CD", "Store Number", "Delivery Type Code",
+                "Del Gate In Timestamp"):
         if col not in df.columns:
             df[col] = None
 

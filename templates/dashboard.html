@@ -90,10 +90,20 @@
         </div>
     </div>`;
 
-    // Data-source note (GDP API mode lacks timestamps)
-    const note = D.gdp_note ? `
-    <div class="bg-yellow-50 border border-yellow-300 text-yellow-800 rounded-xl p-4 mb-6 text-sm">
-        &#x26A0;&#xFE0F; <strong>GDP API Mode:</strong> ${esc(D.gdp_note)}
+    // Data-source note (GDP API mode lacks store-level granularity)
+    const note = D.data_source === 'gdp_api' ? `
+    <div class="bg-amber-50 border-l-4 border-amber-400 text-amber-900 rounded-xl p-4 mb-6 text-sm leading-relaxed">
+        <p class="font-bold text-base mb-1">&#x26A0;&#xFE0F; GDP API Mode &mdash; Item-Aggregated Data</p>
+        <p>The GDP <code>itemMissedCases</code> query returns <strong>one row per item per day</strong> with a single
+        &ldquo;dominant&rdquo; Miss Sub Reason. It does <strong>not</strong> show store-level records.</p>
+        <ul class="list-disc ml-5 mt-2 space-y-1">
+            <li>Your Putaway SLA CSV has <strong>2,066 store-level rows</strong> across 96 items &amp; 239 stores.</li>
+            <li>GDP returns only <strong>63 item-day rows</strong> (62 items) for the same period &mdash;
+                34 items are &ldquo;hidden&rdquo; because GDP assigned them a different dominant reason.</li>
+            <li>GDP reports <strong>3,975 OBSL miss units</strong> vs the CSV&rsquo;s <strong>4,165</strong> (190 unit gap from hidden items).</li>
+            <li>Timestamps (Gate-In, Receiving, Putaway) are <strong>not available</strong> via GDP API &mdash; SLA timing averages will show N/A.</li>
+        </ul>
+        <p class="mt-2 font-semibold">&#x2705; For accurate store-level Putaway SLA analysis, use <strong>Upload CSV</strong> mode.</p>
     </div>` : '';
 
     // Records table (first 200 rows)
