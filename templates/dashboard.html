@@ -119,20 +119,21 @@ function buildTrendSVG(trend) {
 
 // ── Putaway SLA Bucket Chart ───────────────────────────────────────────────────────
 function buildBucketBars(buckets) {
-    const maxC = Math.max(...buckets.map(b => b.count), 1);
+    const total = buckets.reduce((sum, b) => sum + b.count, 0) || 1;
     const colors = ['bg-green-400','bg-yellow-400','bg-orange-400',
                     'bg-red-400','bg-red-600','bg-red-800'];
     return buckets.map((b, i) => {
-        const pct = Math.round((b.count / maxC) * 100);
+        const pct = total > 0 ? (b.count / total * 100) : 0;
+        const pctRounded = Math.round(pct * 10) / 10;
         return `<div class="mb-3">
             <div class="flex justify-between text-xs mb-1">
                 <span class="font-semibold text-gray-700">${esc(b.label)}</span>
-                <span class="text-gray-500">${b.count.toLocaleString()} records · ${b.obsl_miss_units.toLocaleString()} units</span>
+                <span class="text-gray-500">${b.count.toLocaleString()} records &middot; ${b.obsl_miss_units.toLocaleString()} units &middot; <span class="font-bold text-gray-700">${pctRounded}% of total</span></span>
             </div>
             <div class="w-full bg-gray-100 rounded-full h-5">
                 <div class="h-5 rounded-full ${colors[i] || 'bg-gray-400'} flex items-center pl-2"
-                     style="width:${Math.max(pct,2)}%">
-                    ${pct > 12 ? `<span class="text-xs text-white font-bold">${pct}%</span>` : ''}
+                     style="width:${Math.max(pct, pct > 0 ? 2 : 0)}%">
+                    ${pct > 8 ? `<span class="text-xs text-white font-bold">${pctRounded}%</span>` : ''}
                 </div>
             </div>
         </div>`;
@@ -185,7 +186,7 @@ function buildSummaryTab() {
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
         <div class="bg-white rounded-xl shadow p-5">
             <h3 class="font-bold text-gray-700 mb-1">&#x23F1; Putaway SLA &mdash; Hours Over 8-hr Deadline</h3>
-            <p class="text-xs text-gray-400 mb-4">How far past the SLA each miss landed</p>
+            <p class="text-xs text-gray-400 mb-4">Each bar = % of <strong>all</strong> putaway SLA misses &mdash; bars sum to 100%</p>
             ${buildBucketBars(buckets)}
         </div>
         <div class="bg-white rounded-xl shadow p-5">
