@@ -159,6 +159,94 @@ function ghdBadge(g) {
     return badge(g, cls);
 }
 
+// ── TUP Analysis Section ───────────────────────────────────────────────────────────────────
+function buildTUPSection() {
+    const total = S.tup_flagged_within_sla + S.tup_flagged_after_sla + S.tup_not_flagged;
+    if (total === 0) return ''; // no TUP data — non-unload dataset
+
+    const pct = n => total > 0 ? (n / total * 100).toFixed(1) : '0.0';
+
+    // Three scenario cards
+    function scenarioCard(label, count, pctVal, sublabel, border, bg, text) {
+        const barW = Math.round(pctVal);
+        return `<div class="rounded-xl border-2 ${border} ${bg} p-4">
+            <div class="text-xs font-bold uppercase tracking-wider ${text} mb-1">${label}</div>
+            <div class="text-3xl font-black text-gray-800">${count.toLocaleString()}</div>
+            <div class="text-xs text-gray-500 mb-2">${sublabel}</div>
+            <div class="w-full bg-white bg-opacity-60 rounded-full h-2">
+                <div class="h-2 rounded-full ${border.replace('border-','bg-')}" style="width:${barW}%"></div>
+            </div>
+            <div class="text-xs font-semibold ${text} mt-1">${pctVal}% of Unload SLA Drop</div>
+        </div>`;
+    }
+
+    // TUP timing bar: Gate-In → TUP → Received on a normalized timeline
+    function timingBar() {
+        const g2t = S.avg_gate_to_tup_hours;
+        const t2r = S.avg_tup_to_received_hours;
+        if (!g2t && !t2r) return '';
+        const g2tH = g2t  ? F1(g2t)  : 'N/A';
+        const t2rH = t2r  ? F1(t2r)  : 'N/A';
+        const totalH = (g2t||0) + (t2r||0) || 1;
+        const g2tPct = g2t  ? Math.round(g2t  / totalH * 100) : 0;
+        const t2rPct = t2r  ? Math.round(t2r  / totalH * 100) : 0;
+        return `
+        <div class="mt-4 pt-4 border-t border-gray-100">
+            <p class="text-xs font-bold text-gray-600 mb-2">Average TUP Timeline (hours)</p>
+            <div class="flex items-center gap-2 text-xs text-gray-500 mb-1">
+                <span class="font-semibold">Gate-In</span>
+                <span class="flex-1 text-center">&#x2192; TUP declared (avg ${g2tH}h) &#x2192;</span>
+                <span class="font-semibold">Received</span>
+            </div>
+            <div class="w-full flex rounded-full overflow-hidden h-6">
+                <div class="bg-blue-200 flex items-center justify-center text-xs font-bold text-blue-800"
+                     style="width:${g2tPct}%" title="Gate-In to TUP: ${g2tH}h">
+                    ${g2tPct > 12 ? g2tH + 'h' : ''}
+                </div>
+                <div class="bg-yellow-300 flex items-center justify-center text-xs font-bold text-yellow-800"
+                     style="width:${t2rPct}%" title="TUP to Received: ${t2rH}h">
+                    ${t2rPct > 12 ? t2rH + 'h' : ''}
+                </div>
+            </div>
+            <div class="flex gap-4 mt-1 text-xs text-gray-400">
+                <span><span class="inline-block w-3 h-3 rounded bg-blue-200 mr-1"></span>Gate-In &#x2192; TUP</span>
+                <span><span class="inline-block w-3 h-3 rounded bg-yellow-300 mr-1"></span>TUP &#x2192; Received (48-hr SLA)</span>
+            </div>
+        </div>`;
+    }
+
+    return `
+    <div class="bg-white rounded-xl shadow p-5 mb-6">
+        <h3 class="font-bold text-gray-700 mb-1">
+            &#x1F69B; TUP &mdash; Trailer Unload Prioritization Analysis
+        </h3>
+        <p class="text-xs text-gray-400 mb-4">
+            Was this trailer flagged for priority unloading before the 48-hr SLA window closed?
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            ${scenarioCard(
+                'TUP within 48h — DC Execution Gap',
+                S.tup_flagged_within_sla, pct(S.tup_flagged_within_sla),
+                'TUP declared in time — DC still missed SLA',
+                'border-red-500','bg-red-50','text-red-600'
+            )}
+            ${scenarioCard(
+                'TUP after 48h — Flagged Too Late',
+                S.tup_flagged_after_sla, pct(S.tup_flagged_after_sla),
+                'SLA window had already closed when TUP was declared',
+                'border-orange-400','bg-orange-50','text-orange-600'
+            )}
+            ${scenarioCard(
+                'No TUP — System / HO Gap',
+                S.tup_not_flagged, pct(S.tup_not_flagged),
+                'Trailer never flagged for priority unloading',
+                'border-gray-400','bg-gray-50','text-gray-600'
+            )}
+        </div>
+        ${timingBar()}
+    </div>`;
+}
+
 // ── Tab content builders ─────────────────────────────────────────────────────────────────
 function buildSummaryTab() {
     const ghdItems = Object.entries(ghdBreak)
@@ -182,6 +270,8 @@ function buildSummaryTab() {
         <p class="text-xs text-gray-400 mb-3">Hover bars and dots for exact values</p>
         ${buildTrendSVG(trend)}
     </div>
+
+    ${buildTUPSection()}
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
         <div class="bg-white rounded-xl shadow p-5">
@@ -220,8 +310,12 @@ function groupByItemDate(recs) {
                 gate_in_timestamp:         null,
                 receiving_timestamp:       null,
                 putaway_timestamp:         null,
+                tup_snapshot_ts:           null,
                 gate_to_receiving_hrs:     [],
                 receiving_to_putaway_hrs:  [],
+                gate_to_tup_hrs:           [],
+                tup_to_received_hrs:       [],
+                tup_declared_within_sla:   undefined,
                 putaway_sla_miss:          false,
                 unload_sla_drop_miss:      false,
                 unload_sla_live_miss:      false,
@@ -233,8 +327,18 @@ function groupByItemDate(recs) {
         if (!g.gate_in_timestamp   && r.gate_in_timestamp)   g.gate_in_timestamp   = r.gate_in_timestamp;
         if (!g.receiving_timestamp && r.receiving_timestamp) g.receiving_timestamp = r.receiving_timestamp;
         if (!g.putaway_timestamp   && r.putaway_timestamp)   g.putaway_timestamp   = r.putaway_timestamp;
+        if (!g.tup_snapshot_ts     && r.tup_snapshot_ts)     g.tup_snapshot_ts     = r.tup_snapshot_ts;
         if (r.gate_to_receiving_hours   != null) g.gate_to_receiving_hrs.push(r.gate_to_receiving_hours);
         if (r.receiving_to_putaway_hours != null) g.receiving_to_putaway_hrs.push(r.receiving_to_putaway_hours);
+        if (r.gate_to_tup_hours         != null) g.gate_to_tup_hrs.push(r.gate_to_tup_hours);
+        if (r.tup_to_received_hours     != null) g.tup_to_received_hrs.push(r.tup_to_received_hours);
+        // TUP scenario: worst-case per item (no TUP > late TUP > within SLA)
+        if (r.tup_declared_within_sla === null && g.tup_declared_within_sla !== false)
+            g.tup_declared_within_sla = null;
+        else if (r.tup_declared_within_sla === false)
+            g.tup_declared_within_sla = false;
+        else if (r.tup_declared_within_sla === true && g.tup_declared_within_sla === undefined)
+            g.tup_declared_within_sla = true;
         if (r.putaway_sla_miss)      g.putaway_sla_miss      = true;
         if (r.unload_sla_drop_miss)  g.unload_sla_drop_miss  = true;
         if (r.unload_sla_live_miss)  g.unload_sla_live_miss  = true;
@@ -247,6 +351,11 @@ function groupByItemDate(recs) {
             ? g.gate_to_receiving_hrs.reduce((a,b)=>a+b,0)/g.gate_to_receiving_hrs.length : null,
         receiving_to_putaway_hours: g.receiving_to_putaway_hrs.length
             ? g.receiving_to_putaway_hrs.reduce((a,b)=>a+b,0)/g.receiving_to_putaway_hrs.length : null,
+        gate_to_tup_hours: g.gate_to_tup_hrs.length
+            ? g.gate_to_tup_hrs.reduce((a,b)=>a+b,0)/g.gate_to_tup_hrs.length : null,
+        tup_to_received_hours: g.tup_to_received_hrs.length
+            ? g.tup_to_received_hrs.reduce((a,b)=>a+b,0)/g.tup_to_received_hrs.length : null,
+        tup_declared_within_sla: g.tup_declared_within_sla === undefined ? null : g.tup_declared_within_sla,
     }));
 }
 
@@ -269,15 +378,34 @@ const COLS = [
     { key:'putaway_timestamp',         label:'Putaway',         type:'str' },
     { key:'gate_to_receiving_hours',   label:'Gate→Rcv (h)',  type:'num' },
     { key:'receiving_to_putaway_hours',label:'Rcv→Put (h)',  type:'num' },
+    { key:'tup_snapshot_ts',           label:'TUP Declared',   type:'str' },
+    { key:'gate_to_tup_hours',         label:'Gate→TUP (h)', type:'num' },
+    { key:'tup_to_received_hours',     label:'TUP→Rcv (h)',  type:'num' },
 ];
 
-// ── Sorting state ─────────────────────────────────────────────────────────────────────
-let sortCol = 'obsl_miss', sortDir = 'desc';
+// ── Sorting + TUP filter state ──────────────────────────────────────────────────────────
+let sortCol   = 'obsl_miss', sortDir = 'desc';
+let tupFilter = 'all'; // 'all' | 'within' | 'late' | 'none'
+
+// TUP badge helper for table cells
+function tupBadge(within) {
+    if (within === true)  return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-red-100 text-red-700">Within 48h</span>';
+    if (within === false) return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-orange-100 text-orange-700">After 48h</span>';
+    return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 text-gray-500">No TUP</span>';
+}
+
+function applyTUPFilter(rows) {
+    if (tupFilter === 'all')    return rows;
+    if (tupFilter === 'within') return rows.filter(r => r.tup_declared_within_sla === true);
+    if (tupFilter === 'late')   return rows.filter(r => r.tup_declared_within_sla === false);
+    if (tupFilter === 'none')   return rows.filter(r => r.tup_declared_within_sla === null);
+    return rows;
+}
 
 function sortedRecords() {
     const col   = COLS.find(c => c.key === sortCol);
     const isNum = col && col.type === 'num';
-    return [...groupedRecords].sort((a, b) => {
+    return applyTUPFilter([...groupedRecords]).sort((a, b) => {
         const av = a[sortCol] ?? (isNum ? -Infinity : '');
         const bv = b[sortCol] ?? (isNum ? -Infinity : '');
         const cmp = isNum ? Number(av) - Number(bv)
@@ -308,6 +436,9 @@ function renderTableBody() {
         <td class="px-3 py-2 whitespace-nowrap text-xs text-gray-500">${esc(r.putaway_timestamp ?? '\u2014')}</td>
         <td class="px-3 py-2 text-right text-xs">${F1(r.gate_to_receiving_hours)}</td>
         <td class="px-3 py-2 text-right text-xs">${F1(r.receiving_to_putaway_hours)}</td>
+        <td class="px-3 py-2 whitespace-nowrap text-xs">${esc(r.tup_snapshot_ts ?? '\u2014')}</td>
+        <td class="px-3 py-2 text-right text-xs ${r.gate_to_tup_hours != null && r.gate_to_tup_hours > 48 ? 'text-orange-600 font-semibold' : ''}">${F1(r.gate_to_tup_hours)}</td>
+        <td class="px-3 py-2 text-right text-xs ${r.tup_to_received_hours != null && r.tup_to_received_hours > 48 ? 'text-red-600 font-semibold' : ''}">${F1(r.tup_to_received_hours)}</td>
     </tr>`).join('');
     updateSortIndicators();
 }
@@ -379,7 +510,7 @@ function buildRecordsTab() {
     ).join('');
 
     return `
-    <div class="flex items-center justify-between mb-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
             <p class="text-sm text-gray-700 font-semibold">
                 ${groupedRecords.length.toLocaleString()} item events
@@ -391,6 +522,18 @@ function buildRecordsTab() {
             class="bg-green-600 hover:bg-green-700 text-white text-sm font-bold px-4 py-2 rounded-lg flex items-center gap-2 transition-colors">
             &#x2B07; Export Full Dataset CSV
         </button>
+    </div>
+
+    <div class="flex flex-wrap gap-2 mb-4 items-center">
+        <span class="text-xs font-bold text-gray-500 uppercase tracking-wide mr-1">&#x1F69B; TUP Filter:</span>
+        <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors"
+            data-tup="all">All Trailers</button>
+        <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors"
+            data-tup="within">TUP within 48h — DC Gap</button>
+        <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors"
+            data-tup="late">TUP after 48h — Too Late</button>
+        <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors"
+            data-tup="none">No TUP — HO Gap</button>
     </div>
     <div class="bg-white rounded-xl shadow overflow-hidden">
         <div class="overflow-x-auto">
@@ -440,6 +583,28 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 document.querySelectorAll('[data-sort-col]').forEach(th => {
     th.addEventListener('click', () => handleSort(th.dataset.sortCol));
 });
+
+// TUP filter buttons
+function updateTUPButtons() {
+    document.querySelectorAll('.tup-filter-btn').forEach(btn => {
+        const active = btn.dataset.tup === tupFilter;
+        const styles = {
+            'all':    active ? 'bg-blue-600  text-white border-blue-600'    : 'bg-white text-blue-600  border-blue-300  hover:border-blue-500',
+            'within': active ? 'bg-red-500   text-white border-red-500'     : 'bg-white text-red-500   border-red-300   hover:border-red-500',
+            'late':   active ? 'bg-orange-500 text-white border-orange-500' : 'bg-white text-orange-500 border-orange-300 hover:border-orange-500',
+            'none':   active ? 'bg-gray-500  text-white border-gray-500'    : 'bg-white text-gray-500  border-gray-300  hover:border-gray-500',
+        };
+        btn.className = `tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors ${styles[btn.dataset.tup] || ''}`;
+    });
+}
+document.querySelectorAll('.tup-filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        tupFilter = btn.dataset.tup;
+        updateTUPButtons();
+        renderTableBody();
+    });
+});
+updateTUPButtons();
 
 // Expose exportCSV globally so the button onclick can reach it
 window.exportCSV = exportCSV;

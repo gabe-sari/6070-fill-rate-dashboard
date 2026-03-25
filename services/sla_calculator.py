@@ -94,9 +94,26 @@ class SLACalculator:
         gate_in   = self.parse_timestamp(clean_value(row.get("Del Gate In Timestamp")))
         receiving = self.parse_timestamp(clean_value(row.get("Receiving Timestamp")))
         putaway   = self.parse_timestamp(clean_value(row.get("Putaway Timestamp")))
+        tup_ts    = self.parse_timestamp(clean_value(row.get("Tup Snapshot Ts")))
 
         gate_to_receiving_hours    = self.calculate_hours_diff(gate_in, receiving)
         receiving_to_putaway_hours = self.calculate_hours_diff(receiving, putaway)
+
+        # --- TUP calculations ---
+        # gate_to_tup: hours from trailer arrival to TUP declaration
+        #   positive = TUP declared after gate-in (normal)
+        #   negative = TUP pre-declared before trailer arrived (rare)
+        gate_to_tup_hours     = self.calculate_hours_diff(gate_in, tup_ts) if tup_ts else None
+        tup_to_received_hours = self.calculate_hours_diff(tup_ts, receiving) if tup_ts else None
+
+        # Was TUP declared before the 48-hr SLA window closed?
+        # None = no TUP at all, True = within 48h, False = after 48h (too late)
+        if tup_ts is None:
+            tup_declared_within_sla = None
+        elif gate_to_tup_hours is not None:
+            tup_declared_within_sla = gate_to_tup_hours <= self.UNLOAD_SLA_DROP_HOURS
+        else:
+            tup_declared_within_sla = None
 
         # --- SLA miss flags driven by GDP's Miss Sub Reason (column AM) ---
         miss_sub_reason = clean_value(row.get("Miss Sub Reason")) or ""
@@ -135,6 +152,10 @@ class SLACalculator:
             unload_sla_live_miss=unload_sla_live_miss,
             putaway_sla_miss=putaway_sla_miss,
             putaway_sla_hours_over=putaway_sla_hours_over,
+            tup_snapshot_ts=clean_value(row.get("Tup Snapshot Ts")),
+            gate_to_tup_hours=gate_to_tup_hours,
+            tup_to_received_hours=tup_to_received_hours,
+            tup_declared_within_sla=tup_declared_within_sla,
         )
     
     def calculate_summary(
@@ -151,19 +172,16 @@ class SLACalculator:
         """
         if not records:
             return SLASummary(
-                total_records=0,
-                total_misses=0,
-                total_obsl_miss_units=0,
-                unload_sla_drop_count=0,
-                unload_sla_live_count=0,
+                total_records=0, total_misses=0, total_obsl_miss_units=0,
+                unload_sla_drop_count=0, unload_sla_live_count=0,
                 avg_gate_to_receiving_hours=None,
-                putaway_sla_miss_count=0,
-                avg_putaway_sla_hours_over=None,
+                putaway_sla_miss_count=0, avg_putaway_sla_hours_over=None,
                 avg_receiving_to_putaway_hours=None,
-                rdc_workload_count=0,
-                avg_rdc_workload_hours_missed=None,
-                dc_ops_count=0,
-                receipt_timing_count=0
+                rdc_workload_count=0, avg_rdc_workload_hours_missed=None,
+                dc_ops_count=0, receipt_timing_count=0,
+                tup_flagged_within_sla=0, tup_flagged_after_sla=0,
+                tup_not_flagged=0, avg_gate_to_tup_hours=None,
+                avg_tup_to_received_hours=None,
             )
         
         total_records = len(records)
@@ -230,6 +248,35 @@ class SLACalculator:
             1 for r in records
             if r.miss_reason == "RECEIPT TIMING"
         )
+
+        # --- TUP summary (three accountability scenarios) ---
+        tup_flagged_within_sla = sum(
+            1 for r in records if r.tup_declared_within_sla is True
+        )
+        tup_flagged_after_sla = sum(
+            1 for r in records if r.tup_declared_within_sla is False
+        )
+        tup_not_flagged = sum(
+            1 for r in records if r.tup_declared_within_sla is None
+        )
+
+        gate_to_tup_vals = [
+            r.gate_to_tup_hours for r in records
+            if r.gate_to_tup_hours is not None
+        ]
+        avg_gate_to_tup = (
+            sum(gate_to_tup_vals) / len(gate_to_tup_vals)
+            if gate_to_tup_vals else None
+        )
+
+        tup_to_received_vals = [
+            r.tup_to_received_hours for r in records
+            if r.tup_to_received_hours is not None
+        ]
+        avg_tup_to_received = (
+            sum(tup_to_received_vals) / len(tup_to_received_vals)
+            if tup_to_received_vals else None
+        )
         
         return SLASummary(
             total_records=total_records,
@@ -244,7 +291,12 @@ class SLACalculator:
             rdc_workload_count=rdc_workload_count,
             avg_rdc_workload_hours_missed=avg_rdc_workload_hours,
             dc_ops_count=dc_ops_count,
-            receipt_timing_count=receipt_timing_count
+            receipt_timing_count=receipt_timing_count,
+            tup_flagged_within_sla=tup_flagged_within_sla,
+            tup_flagged_after_sla=tup_flagged_after_sla,
+            tup_not_flagged=tup_not_flagged,
+            avg_gate_to_tup_hours=avg_gate_to_tup,
+            avg_tup_to_received_hours=avg_tup_to_received,
         )
     
     def get_miss_reason_breakdown(

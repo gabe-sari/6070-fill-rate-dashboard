@@ -38,10 +38,17 @@ class FillRateRecord(BaseModel):
     # Calculated fields
     gate_to_receiving_hours: Optional[float] = None
     receiving_to_putaway_hours: Optional[float] = None
-    unload_sla_drop_miss: bool = False  # >48hrs
-    unload_sla_live_miss: bool = False  # >4hrs
-    putaway_sla_miss: bool = False      # >8hrs
+    unload_sla_drop_miss: bool = False      # >48hrs gate-in → receiving
+    unload_sla_live_miss: bool = False      # >4hrs  gate-in → receiving
+    putaway_sla_miss: bool = False          # >8hrs  receiving → putaway
     putaway_sla_hours_over: Optional[float] = None
+
+    # TUP (Trailer Unload Prioritization) fields
+    tup_snapshot_ts: Optional[str] = None          # raw timestamp when TUP was declared
+    gate_to_tup_hours: Optional[float] = None      # hours: gate-in → TUP declaration
+    tup_to_received_hours: Optional[float] = None  # hours: TUP declaration → unload
+    # None=no TUP declared, True=declared within 48h SLA, False=declared after 48h
+    tup_declared_within_sla: Optional[bool] = None
 
 
 class SLASummary(BaseModel):
@@ -63,10 +70,17 @@ class SLASummary(BaseModel):
     # RDC Workload Not Complete
     rdc_workload_count: int
     avg_rdc_workload_hours_missed: Optional[float]
-    
+
     # Breakdown by category
     dc_ops_count: int
     receipt_timing_count: int
+
+    # TUP (Trailer Unload Prioritization) — relevant for Unload SLA Drop
+    tup_flagged_within_sla: int = 0    # TUP declared within 48h of gate-in (DC knew, still missed)
+    tup_flagged_after_sla: int = 0     # TUP declared after 48h window closed (declared too late)
+    tup_not_flagged: int = 0           # No TUP declaration at all (system/HO gap)
+    avg_gate_to_tup_hours: Optional[float] = None     # avg hours gate-in → TUP declared
+    avg_tup_to_received_hours: Optional[float] = None # avg hours TUP declared → unloaded
 
 
 class MissReasonBreakdown(BaseModel):
