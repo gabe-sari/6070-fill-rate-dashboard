@@ -28,7 +28,7 @@ def _headers(token: str) -> dict:
         "content-type":    "application/json",
         "origin":          "https://gdp.walmart.com",
         "referer":         "https://gdp.walmart.com/",
-        "sectoken":        token,
+        "ssotoken":        token,
     }
 
 
@@ -147,7 +147,7 @@ def _try_json_table(client: httpx.Client, token: str,
 
 def main():
     parser = argparse.ArgumentParser(description="Fetch data from GDP API")
-    parser.add_argument("--token",  required=True, help="GDP SECTOKEN")
+    parser.add_argument("--token",  required=True, help="GDP SSOTOKEN")
     parser.add_argument("--dc",     default="6070", help="DC Number")
     parser.add_argument("--start",  required=True, help="Start date YYYY-MM-DD")
     parser.add_argument("--end",    required=True, help="End date YYYY-MM-DD")
@@ -174,7 +174,7 @@ def main():
             if not rows:
                 print("\nERROR: Could not retrieve data from any GDP endpoint.")
                 print("Please check:")
-                print("  1. Your SECTOKEN is valid (not expired - they last 8 hours)")
+                print("  1. Your SSOTOKEN is valid (not expired - they last 8 hours)")
                 print("  2. You are on Walmart VPN / Eagle WiFi")
                 print("  3. You have access to gdp.walmart.com")
                 sys.exit(1)

@@ -17,10 +17,10 @@ class GDPClient:
         Args:
             sectoken: Walmart SSO security token from browser session
         """
-        self.sectoken = sectoken or os.getenv("SECTOKEN")
+        self.sectoken = sectoken or os.getenv("SSOTOKEN")
         if not self.sectoken:
             raise ValueError(
-                "Sectoken is required. Set SECTOKEN environment variable or pass it directly."
+                "Ssotoken is required. Set SSOTOKEN environment variable or pass it directly."
             )
         
         self.base_url = os.getenv(
@@ -43,7 +43,7 @@ class GDPClient:
             "sec-fetch-dest": "empty",
             "sec-fetch-mode": "cors",
             "sec-fetch-site": "same-site",
-            "sectoken": self.sectoken,
+            "ssotoken": self.sectoken,
         }
     
     def get_current_week_dates(self) -> tuple[str, str]:

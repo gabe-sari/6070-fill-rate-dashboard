@@ -36,7 +36,7 @@ class RDCAnalyzerApp:
         self.status = tk.StringVar(value="")
 
         env = _load_env()
-        self.sectoken_var  = tk.StringVar(value=env.get("SECTOKEN", ""))
+        self.sectoken_var  = tk.StringVar(value=env.get("SSOTOKEN", ""))
         self.dc_var        = tk.StringVar(value=env.get("DC_NUMBER", "6070"))
         self.start_var     = tk.StringVar(value="2026-03-14")
         self.end_var       = tk.StringVar(value="2026-03-20")
@@ -153,8 +153,8 @@ class RDCAnalyzerApp:
         p = tk.Frame(parent, bg="white", padx=24, pady=20)
         p.pack(fill="both", expand=True)
 
-        # SECTOKEN
-        tk.Label(p, text="SECTOKEN  (from GDP browser session):",
+        # SSOTOKEN
+        tk.Label(p, text="SSOTOKEN  (from GDP browser session):",
                  font=("Arial", 10, "bold"), bg="white", fg="#3d3d3d").pack(anchor="w")
         token_row = tk.Frame(p, bg="white")
         token_row.pack(fill="x", pady=(4, 4))
@@ -171,11 +171,11 @@ class RDCAnalyzerApp:
         howto.pack(fill="x", pady=(0, 14))
         tk.Label(howto, bg="#fff7e6", fg="#995213", font=("Arial", 8),
                  justify="left", wraplength=630,
-                 text=("How to get your SECTOKEN:\n"
+                 text=("How to get your SSOTOKEN:\n"
                        "1. Open gdp.walmart.com/supply-chain-obsl/table-view in your browser\n"
                        "2. Press F12 -> Network tab -> refresh the page\n"
                        "3. Click any request to api.obsl.walmart.com\n"
-                       "4. In Request Headers, copy the value next to 'sectoken'\n"
+                       "4. In Request Headers, copy the value next to 'ssotoken'\n"
                        "5. Paste it above  (it saves automatically for next time)")).pack(anchor="w")
 
         # DC Number + Date range
@@ -289,11 +289,11 @@ class RDCAnalyzerApp:
         token = self.sectoken_var.get().strip()
         if not token:
             messagebox.showwarning("No Token",
-                                   "Enter your SECTOKEN first.\n\nSee the instructions above.")
+                                   "Enter your SSOTOKEN first.\n\nSee the instructions above.")
             return
 
         # Save token + settings to .env
-        _save_env_key("SECTOKEN",  token)
+        _save_env_key("SSOTOKEN",  token)
         _save_env_key("DC_NUMBER", self.dc_var.get().strip())
 
         self._lock(self.gdp_btn, self.gdp_progress, "Fetching from GDP...")

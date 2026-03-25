@@ -46,7 +46,7 @@ try:
     logger.info("GDP Client initialized successfully")
 except ValueError as e:
     logger.warning(f"GDP Client not initialized: {e}")
-    logger.warning("CSV upload will still work, but GDP integration requires SECTOKEN")
+    logger.warning("CSV upload will still work, but GDP integration requires SSOTOKEN")
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -124,7 +124,7 @@ async def fetch_from_gdp(
     """Fetch data from GDP API."""
     if not gdp_client:
         return HTMLResponse(
-            content='<div class="bg-walmart-red-10 border border-walmart-red-100 rounded-lg p-4 text-walmart-red-100">GDP Client not configured. Please set SECTOKEN in .env file.</div>',
+            content='<div class="bg-walmart-red-10 border border-walmart-red-100 rounded-lg p-4 text-walmart-red-100">GDP Client not configured. Please set SSOTOKEN in .env file.</div>',
             status_code=503
         )
     
