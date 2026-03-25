@@ -42,6 +42,7 @@ class FillRateRecord(BaseModel):
     unload_sla_live_miss: bool = False      # >4hrs  gate-in → receiving
     putaway_sla_miss: bool = False          # >8hrs  receiving → putaway
     putaway_sla_hours_over: Optional[float] = None
+    unload_drop_hours_over: Optional[float] = None  # hrs past the 48-hr gate-in→rcv SLA
 
     # TUP (Trailer Unload Prioritization) fields
     tup_snapshot_ts: Optional[str] = None          # raw timestamp when TUP was declared
@@ -114,3 +115,4 @@ class DashboardResponse(BaseModel):
     ghd_type_breakdown: dict
     daily_trend: List[DailyTrendPoint] = []
     putaway_sla_buckets: List[PutawaySLABucket] = []
+    unload_drop_sla_buckets: List[PutawaySLABucket] = []  # reuse same bucket shape

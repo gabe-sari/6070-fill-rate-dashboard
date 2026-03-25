@@ -123,11 +123,17 @@ class SLACalculator:
         unload_sla_live_miss = sub_upper == self.SUB_REASON_UNLOAD_LIVE
         putaway_sla_miss     = sub_upper == self.SUB_REASON_PUTAWAY
 
-        # Hours over the 8-hr Putaway SLA (still timestamp-based, for avg calc)
+        # Hours over the 8-hr Putaway SLA (for avg calc)
         putaway_sla_hours_over = None
         if putaway_sla_miss and receiving_to_putaway_hours is not None:
             over = receiving_to_putaway_hours - self.PUTAWAY_SLA_HOURS
             putaway_sla_hours_over = over if over > 0 else None
+
+        # Hours over the 48-hr Unload SLA Drop (gate-in → receiving)
+        unload_drop_hours_over = None
+        if unload_sla_drop_miss and gate_to_receiving_hours is not None:
+            over = gate_to_receiving_hours - self.UNLOAD_SLA_DROP_HOURS
+            unload_drop_hours_over = over if over > 0 else None
 
         delivery_type = clean_value(row.get("Delivery Type Code"))
 
@@ -152,6 +158,7 @@ class SLACalculator:
             unload_sla_live_miss=unload_sla_live_miss,
             putaway_sla_miss=putaway_sla_miss,
             putaway_sla_hours_over=putaway_sla_hours_over,
+            unload_drop_hours_over=unload_drop_hours_over,
             tup_snapshot_ts=clean_value(row.get("Tup Snapshot Ts")),
             gate_to_tup_hours=gate_to_tup_hours,
             tup_to_received_hours=tup_to_received_hours,

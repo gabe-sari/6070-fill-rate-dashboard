@@ -5,8 +5,9 @@
 const D       = {{ data | tojson }};
 const S       = D.summary;
 const records = D.records   || [];
-const trend   = D.daily_trend || [];
-const buckets = D.putaway_sla_buckets || [];
+const trend       = D.daily_trend || [];
+const buckets     = D.putaway_sla_buckets || [];
+const dropBuckets = D.unload_drop_sla_buckets || [];
 const missBreak = D.miss_reason_breakdown || [];
 const ghdBreak  = D.ghd_type_breakdown    || {};
 
@@ -280,9 +281,19 @@ function buildSummaryTab() {
             ${buildBucketBars(buckets)}
         </div>
         <div class="bg-white rounded-xl shadow p-5">
+            <h3 class="font-bold text-gray-700 mb-1">&#x1F69C; Unload SLA Drop &mdash; Hours Over 48-hr Deadline</h3>
+            <p class="text-xs text-gray-400 mb-4">Each bar = % of <strong>all</strong> unload SLA drop misses &mdash; bars sum to 100%</p>
+            ${buildBucketBars(dropBuckets)}
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        <div class="bg-white rounded-xl shadow p-5">
             <h3 class="font-bold text-gray-700 mb-4">&#x1F4CA; Miss Reason Breakdown</h3>
             ${cssBar(missBreak, 'bg-blue-500')}
-            <h3 class="font-bold text-gray-700 mb-4 mt-6">&#x1F4E6; GHD Type Distribution</h3>
+        </div>
+        <div class="bg-white rounded-xl shadow p-5">
+            <h3 class="font-bold text-gray-700 mb-4">&#x1F4E6; GHD Type Distribution</h3>
             ${cssBar(ghdItems, 'bg-yellow-400')}
         </div>
     </div>`;

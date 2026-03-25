@@ -126,6 +126,37 @@ class DataProcessor:
             for date, vals in sorted(day_map.items())
         ]
 
+    # Unload SLA Drop hours-over buckets (hours past the 48-hr deadline)
+    _UNLOAD_DROP_BUCKETS = [
+        ("0\u201312 hrs",   0,   12),
+        ("12\u201324 hrs",  12,  24),
+        ("24\u201348 hrs",  24,  48),
+        ("48\u201372 hrs",  48,  72),
+        ("72\u2013120 hrs", 72, 120),
+        ("120+ hrs",      120, float("inf")),
+    ]
+
+    def _build_unload_drop_sla_buckets(
+        self,
+        records: List[FillRateRecord]
+    ) -> List["PutawaySLABucket"]:
+        """Bucket Unload SLA Drop misses by hours over the 48-hr deadline."""
+        buckets = [
+            {"label": lbl, "hours_min": lo, "hours_max": hi,
+             "count": 0, "obsl_miss_units": 0}
+            for lbl, lo, hi in self._UNLOAD_DROP_BUCKETS
+        ]
+        for r in records:
+            if not r.unload_sla_drop_miss or r.unload_drop_hours_over is None:
+                continue
+            hrs = r.unload_drop_hours_over
+            for b in buckets:
+                if b["hours_min"] <= hrs < b["hours_max"]:
+                    b["count"] += 1
+                    b["obsl_miss_units"] += r.obsl_miss
+                    break
+        return [PutawaySLABucket(**b) for b in buckets]
+
     # Putaway SLA hours-over buckets definition
     _PUTAWAY_BUCKETS = [
         ("0\u20132 hrs",   0,   2),
@@ -166,10 +197,11 @@ class DataProcessor:
         records: List[FillRateRecord]
     ) -> DashboardResponse:
         """Create complete dashboard response with all metrics and charts."""
-        summary      = self.sla_calculator.calculate_summary(records)
-        miss_breakdown = self.sla_calculator.get_miss_reason_breakdown(records)
-        daily_trend    = self._build_daily_trend(records)
+        summary         = self.sla_calculator.calculate_summary(records)
+        miss_breakdown  = self.sla_calculator.get_miss_reason_breakdown(records)
+        daily_trend     = self._build_daily_trend(records)
         putaway_buckets = self._build_putaway_sla_buckets(records)
+        unload_buckets  = self._build_unload_drop_sla_buckets(records)
 
         ghd_breakdown: dict = {}
         for record in records:
@@ -183,6 +215,7 @@ class DataProcessor:
             ghd_type_breakdown=ghd_breakdown,
             daily_trend=daily_trend,
             putaway_sla_buckets=putaway_buckets,
+            unload_drop_sla_buckets=unload_buckets,
         )
     
     def process_df_to_dashboard(
