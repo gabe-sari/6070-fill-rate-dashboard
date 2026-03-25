@@ -1,22 +1,22 @@
-"""Fetch fill-rate data directly from GDP API and save for report generation."""
+"""Fetch fill-rate data directly from GDP GraphQL API."""
 import argparse
 import sys
 import json
-import io
+import warnings
 from pathlib import Path
+
+warnings.filterwarnings("ignore")  # suppress httpx SSL noise
 
 import httpx
 import pandas as pd
 
 from services.data_processor import DataProcessor
 
-# -----------------------------------------------------------------------
-# GDP endpoint catalogue  (we try these in order until one works)
-# -----------------------------------------------------------------------
-API_BASE       = "https://api.obsl.walmart.com"
-DOWNLOAD_PATH  = "/obsl/api/download/downloadStaticDataFile"
-TABLE_PATH     = "/obsl/api/tableView"          # JSON table data
-ALT_TABLE_PATH = "/obsl/api/v1/tableView"       # alternate version path
+# Confirmed from browser DevTools: single GraphQL endpoint
+GQL_URL = "https://api.obsl.walmart.com/obsl/api"
+
+# Rows per page — GDP seems to cap around 50k, grab in chunks
+PAGE_SIZE = 10_000
 
 
 def _headers(token: str) -> dict:
@@ -32,175 +32,201 @@ def _headers(token: str) -> dict:
     }
 
 
-def _payload(start_date: str, end_date: str, dc_number: int,
-             page: int = 1, rows: int = 10_000) -> dict:
-    """Build the standard GDP table-view request payload."""
-    dc_filter = [{"label": str(dc_number), "value": dc_number}]
-    date_range = [start_date, end_date]
+GQL_QUERY = """
+query itemMissedCases($commonTrendRequest: CommonTrendRequestInput) {
+  itemMissedCases(commonTrendRequest: $commonTrendRequest) {
+    datas {
+      reviewDate
+      itemNumber
+      itemDesc
+      dcNumber
+      missGroup
+      missReason
+      missSubReason
+      missedCases
+      poNumber
+      vendorName
+      vendorNumber
+      departmentNumber
+      departmentDesc
+      obslMiss
+    }
+  }
+}
+"""
+
+
+def _build_variables(start_date: str, end_date: str, dc_number: int,
+                     page: int = 1) -> dict:
+    """Build the CommonTrendRequestInput variables."""
     return {
-        "view": "RDC",
-        "globalFilter": {
-            "reviewDate":     date_range,
-            "dcNumber":       dc_filter,
-            "missGroupMetric": [{"label": "DC Fill Rate", "value": "DC"}],
-            "missReason":     [],
-            "missSubReason":  [],
-            "packType":       [],
-            "channel":        [],
-            "dcRegion":       [],
-            "dcType":         [],
-            "network":        [],
-        },
-        "additionalFilter": {},
-        "tableRequest": {
-            "sortKey":       "",
-            "sortDirection": "ASC",
-            "pageNo":        page,
-            "rowsPerPage":   rows,
-            "searchFilter":  [],
-        },
+        "commonTrendRequest": {
+            "view": "RDC",
+            "requestId": "",
+            "globalFilter": {
+                "reviewDate":     [start_date, end_date],
+                "dcNumber":       [{"label": str(dc_number), "value": dc_number}],
+                "missGroupMetric":[{"label": "DC Fill Rate", "value": "DC"}],
+                "missGroup":      [],
+                "missReason":     [],
+                "missSubReason":  [],
+                "packType":       [],
+                "channel":        [],
+                "network":        [],
+                "dcRegion":       [],
+                "dcType":         [],
+            },
+            "tableRequest": {
+                "pageNo":        page,
+                "rowsPerPage":   PAGE_SIZE,
+                "sortKey":       "",
+                "sortDirection": "ASC",
+                "searchFilter":  [],
+            },
+        }
     }
 
 
-def _download_payload(start_date: str, end_date: str, dc_number: int) -> dict:
-    """Payload specifically for the CSV download endpoint."""
-    return {
-        "view": "RDC",
-        "globalFilter": {
-            "reviewDate":     [start_date, end_date],
-            "dcNumber":       [{"label": str(dc_number), "value": dc_number}],
-            "missGroupMetric": [{"label": "DC Fill Rate", "value": "DC"}],
-            "missReason":     [],
-            "missSubReason":  [],
-        },
-    }
-
-
-def _try_csv_download(client: httpx.Client, token: str,
-                      start_date: str, end_date: str, dc_number: int) -> bytes | None:
-    """Attempt direct CSV download. Returns bytes on success, None on failure."""
-    url = API_BASE + DOWNLOAD_PATH
-    print(f"  Trying CSV download: {url}")
-    try:
-        resp = client.post(url,
-                           json=_download_payload(start_date, end_date, dc_number),
-                           headers=_headers(token),
-                           timeout=120)
-        print(f"  Status: {resp.status_code}")
-        ct = resp.headers.get("content-type", "")
-        if resp.status_code == 200 and ("csv" in ct or "octet" in ct or "text" in ct
-                                        or len(resp.content) > 1000):
-            print(f"  Got {len(resp.content):,} bytes - looks like CSV!")
-            return resp.content
-        print(f"  Unexpected content-type: {ct!r} — body: {resp.text[:200]}")
-    except Exception as e:
-        print(f"  Error: {e}")
-    return None
-
-
-def _try_json_table(client: httpx.Client, token: str,
-                    start_date: str, end_date: str, dc_number: int) -> list[dict]:
-    """Fetch data via JSON table endpoint, paginating until exhausted."""
+def fetch_all_pages(token: str, start_date: str,
+                    end_date: str, dc_number: int) -> list[dict]:
+    """Paginate through all itemMissedCases records."""
     all_rows: list[dict] = []
-    for path in (TABLE_PATH, ALT_TABLE_PATH):
-        url = API_BASE + path
-        print(f"  Trying JSON table: {url}")
-        try:
-            page = 1
-            while True:
-                payload = _payload(start_date, end_date, dc_number, page=page)
-                resp = client.post(url, json=payload,
-                                   headers=_headers(token), timeout=60)
-                print(f"  Page {page} - Status: {resp.status_code}")
-                if resp.status_code != 200:
-                    print(f"  Body: {resp.text[:300]}")
-                    break
+    page = 1
 
-                data = resp.json()
+    with httpx.Client(verify=False, timeout=60) as client:
+        while True:
+            print(f"  Fetching page {page} (rows {(page-1)*PAGE_SIZE+1}–{page*PAGE_SIZE})...")
+            variables = _build_variables(start_date, end_date, dc_number, page)
+            resp = client.post(
+                GQL_URL,
+                json={"query": GQL_QUERY, "variables": variables},
+                headers=_headers(token),
+                timeout=60,
+            )
 
-                # GDP typically wraps rows in data.tableData or data.data or data.rows
-                rows = (
-                    data.get("tableData")
-                    or data.get("data")
-                    or data.get("rows")
-                    or (data if isinstance(data, list) else [])
-                )
-                if not rows:
-                    print(f"  No rows in response - keys: {list(data.keys())[:10]}")
-                    break
+            if resp.status_code != 200:
+                print(f"  HTTP {resp.status_code}: {resp.text[:300]}")
+                break
 
-                all_rows.extend(rows)
-                print(f"  Collected {len(all_rows):,} rows so far")
+            data = resp.json()
+            if data.get("errors"):
+                for e in data["errors"][:2]:
+                    print(f"  GQL error: {e.get('message', '')[:100]}")
 
-                total = data.get("totalCount") or data.get("total") or 0
-                if len(all_rows) >= total or len(rows) == 0:
-                    break
-                page += 1
+            rows = (
+                (data.get("data") or {})
+                .get("itemMissedCases", {})
+                .get("datas") or []
+            )
 
-            if all_rows:
-                return all_rows
-        except Exception as e:
-            print(f"  Error on {path}: {e}")
+            if not rows:
+                print(f"  No more rows on page {page}.")
+                break
+
+            all_rows.extend(rows)
+            print(f"  Got {len(rows):,} rows  |  Total so far: {len(all_rows):,}")
+
+            # If we got fewer rows than the page size, we're done
+            if len(rows) < PAGE_SIZE:
+                break
+            page += 1
 
     return all_rows
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Fetch data from GDP API")
-    parser.add_argument("--token",  required=True, help="GDP SSOTOKEN")
-    parser.add_argument("--dc",     default="6070", help="DC Number")
-    parser.add_argument("--start",  required=True, help="Start date YYYY-MM-DD")
-    parser.add_argument("--end",    required=True, help="End date YYYY-MM-DD")
+def rows_to_dataframe(rows: list[dict]) -> pd.DataFrame:
+    """Convert GDP rows to a DataFrame with column names matching our processor."""
+    df = pd.DataFrame(rows)
+
+    # Map GDP field names -> column names our DataProcessor expects
+    rename_map = {
+        "reviewDate":       "Review Date",
+        "itemNumber":       "Item Number",
+        "itemDesc":         "Item Description",
+        "dcNumber":         "DC Number",
+        "missGroup":        "Miss Group",
+        "missReason":       "Miss Reason",
+        "missSubReason":    "Miss Sub Reason",
+        "missedCases":      "OBSL Miss",
+        "poNumber":         "PO Number",
+        "vendorName":       "Vendor Name",
+        "vendorNumber":     "Vendor Number",
+        "departmentNumber": "Department Number",
+        "departmentDesc":   "Department Description",
+        "obslMiss":         "OBSL Miss Units",
+    }
+    df = df.rename(columns={k: v for k, v in rename_map.items() if k in df.columns})
+
+    # Note: GDP doesn't expose timestamps via GraphQL.
+    # Receiving Timestamp, Gate In Timestamp, and Putaway Timestamp
+    # are only available in the CSV exports. SLA miss counts are derived
+    # from Miss Sub Reason values instead.
+    for col in ("Receiving Timestamp", "Gate In Timestamp", "Putaway Timestamp",
+                "Pack Type", "GHD Type", "Store Number"):
+        if col not in df.columns:
+            df[col] = None
+
+    return df
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Fetch from GDP GraphQL API")
+    parser.add_argument("--token", default=None, help="GDP SSOTOKEN (falls back to .env)")
+    parser.add_argument("--dc",    default="6070", help="DC Number")
+    parser.add_argument("--start", required=True,  help="Start date YYYY-MM-DD")
+    parser.add_argument("--end",   required=True,  help="End date YYYY-MM-DD")
     args = parser.parse_args()
 
+    # Token: CLI arg > .env
+    token = (args.token or "").strip()
+    if not token:
+        from dotenv import dotenv_values
+        token = dotenv_values(Path(__file__).parent / ".env").get("SSOTOKEN", "").strip()
+    if not token:
+        print("ERROR: No SSOTOKEN. Pass --token or set SSOTOKEN in .env")
+        sys.exit(1)
+
     dc_number = int(args.dc)
-    print(f"\nFetching GDP data: DC {dc_number}  |  {args.start} -> {args.end}")
+    print(f"\nGDP GraphQL fetch: DC {dc_number}  |  {args.start} -> {args.end}")
+    print(f"Token: {token[:30]}... ({len(token)} chars)")
     print("=" * 70)
 
-    with httpx.Client(verify=False) as client:  # Corp proxy handles SSL
-        # Strategy 1: Direct CSV download (fastest, matches exact CSV format)
-        csv_bytes = _try_csv_download(client, args.token,
-                                      args.start, args.end, dc_number)
+    rows = fetch_all_pages(token, args.start, args.end, dc_number)
 
-        if csv_bytes:
-            print("\nCSV download successful - processing...")
-            df = pd.read_csv(io.BytesIO(csv_bytes), low_memory=False)
+    if not rows:
+        print("\nERROR: No rows returned.")
+        print("Check your SSOTOKEN and date range.")
+        sys.exit(1)
 
-        else:
-            # Strategy 2: JSON table API (paginated)
-            print("\nCSV download failed - trying JSON table API...")
-            rows = _try_json_table(client, args.token,
-                                   args.start, args.end, dc_number)
-            if not rows:
-                print("\nERROR: Could not retrieve data from any GDP endpoint.")
-                print("Please check:")
-                print("  1. Your SSOTOKEN is valid (not expired - they last 8 hours)")
-                print("  2. You are on Walmart VPN / Eagle WiFi")
-                print("  3. You have access to gdp.walmart.com")
-                sys.exit(1)
+    print(f"\nTotal rows fetched: {len(rows):,}")
+    df = rows_to_dataframe(rows)
+    print(f"Columns: {list(df.columns)}")
+    print(f"Sample row:\n{df.iloc[0].to_dict()}")
 
-            print(f"\nTotal rows fetched via JSON: {len(rows):,}")
-            df = pd.DataFrame(rows)
-
-    print(f"DataFrame: {len(df):,} rows x {len(df.columns)} columns")
-    print(f"Columns: {list(df.columns)[:10]}...")
-
-    # Process through standard pipeline
     processor = DataProcessor()
     records   = processor.process_records(df)
     dashboard = processor.create_dashboard_response(records)
 
+    # Tag the source so the report can note timestamp data is unavailable
     out = Path("rdc_analysis_results.json")
-    out.write_text(json.dumps(dashboard.model_dump(), indent=2))
+    result = dashboard.model_dump()
+    result["data_source"] = "gdp_api"
+    result["note"] = ("SLA timing averages (hrs over SLA, gate->receiving gaps) "
+                      "require CSV upload — not available via GDP API.")
+    out.write_text(json.dumps(result, indent=2))
 
-    summary = dashboard.summary
-    print(f"\nSUMMARY")
-    print(f"  Total Exception Records : {summary.total_misses:,}")
-    print(f"  OBSL Miss Units         : {summary.total_obsl_miss_units:,}")
-    print(f"  Putaway SLA             : {summary.putaway_sla_miss_count:,}")
-    print(f"  Unload SLA Drop         : {summary.unload_sla_drop_count:,}")
-    print(f"  Unload SLA Live         : {summary.unload_sla_live_count:,}")
-    print(f"\nSaved to: {out}")
+    s = dashboard.summary
+    print("\nDONE")
+    print(f"  Total Exception Records : {s.total_misses:,}")
+    print(f"  OBSL Miss Units         : {s.total_obsl_miss_units:,}")
+    print(f"  Putaway SLA (miss count): {s.putaway_sla_miss_count:,}")
+    print(f"  Unload SLA Drop         : {s.unload_sla_drop_count:,}")
+    print(f"  Unload SLA Live         : {s.unload_sla_live_count:,}")
+    print(f"  RDC Workload            : {s.rdc_workload_count:,}")
+    print(f"  Saved: {out}")
+    print()
+    print("NOTE: Timestamp-based SLA averages require CSV upload.")
+    print("      Use the 'Upload CSV' tab for full timing analysis.")
 
 
 if __name__ == "__main__":

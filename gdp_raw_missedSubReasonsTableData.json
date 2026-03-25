@@ -1,0 +1,148 @@
+{
+  "errors": [
+    {
+      "message": "Validation error of type FieldUndefined: Field 'totalCount' in type 'CommonResponse_SubMissedResaonCasesDTO' is undefined @ 'missedSubReasonsTableData/totalCount'",
+      "locations": [
+        {
+          "line": 4,
+          "column": 5
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type FieldUndefined: Field 'reviewDate' in type 'SubMissedResaonCasesDTO' is undefined @ 'missedSubReasonsTableData/datas/reviewDate'",
+      "locations": [
+        {
+          "line": 6,
+          "column": 7
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type FieldUndefined: Field 'itemDescription' in type 'SubMissedResaonCasesDTO' is undefined @ 'missedSubReasonsTableData/datas/itemDescription'",
+      "locations": [
+        {
+          "line": 8,
+          "column": 7
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type FieldUndefined: Field 'missReason' in type 'SubMissedResaonCasesDTO' is undefined @ 'missedSubReasonsTableData/datas/missReason'",
+      "locations": [
+        {
+          "line": 9,
+          "column": 7
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type FieldUndefined: Field 'missSubReason' in type 'SubMissedResaonCasesDTO' is undefined @ 'missedSubReasonsTableData/datas/missSubReason'",
+      "locations": [
+        {
+          "line": 10,
+          "column": 7
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type FieldUndefined: Field 'obslMissUnits' in type 'SubMissedResaonCasesDTO' is undefined @ 'missedSubReasonsTableData/datas/obslMissUnits'",
+      "locations": [
+        {
+          "line": 11,
+          "column": 7
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type FieldUndefined: Field 'packType' in type 'SubMissedResaonCasesDTO' is undefined @ 'missedSubReasonsTableData/datas/packType'",
+      "locations": [
+        {
+          "line": 13,
+          "column": 7
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type FieldUndefined: Field 'receivingTimestamp' in type 'SubMissedResaonCasesDTO' is undefined @ 'missedSubReasonsTableData/datas/receivingTimestamp'",
+      "locations": [
+        {
+          "line": 14,
+          "column": 7
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type FieldUndefined: Field 'gateInTimestamp' in type 'SubMissedResaonCasesDTO' is undefined @ 'missedSubReasonsTableData/datas/gateInTimestamp'",
+      "locations": [
+        {
+          "line": 15,
+          "column": 7
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type FieldUndefined: Field 'putawayTimestamp' in type 'SubMissedResaonCasesDTO' is undefined @ 'missedSubReasonsTableData/datas/putawayTimestamp'",
+      "locations": [
+        {
+          "line": 16,
+          "column": 7
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type FieldUndefined: Field 'ghdType' in type 'SubMissedResaonCasesDTO' is undefined @ 'missedSubReasonsTableData/datas/ghdType'",
+      "locations": [
+        {
+          "line": 17,
+          "column": 7
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type FieldUndefined: Field 'storeNumber' in type 'SubMissedResaonCasesDTO' is undefined @ 'missedSubReasonsTableData/datas/storeNumber'",
+      "locations": [
+        {
+          "line": 18,
+          "column": 7
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    }
+  ]
+}

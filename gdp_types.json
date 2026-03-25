@@ -1,0 +1,374 @@
+{
+  "data": {
+    "casesView": {
+      "fields": [
+        {
+          "name": "data",
+          "type": {
+            "name": "CasesViewDto",
+            "kind": "OBJECT",
+            "ofType": null
+          }
+        },
+        {
+          "name": "datas",
+          "type": {
+            "name": null,
+            "kind": "LIST",
+            "ofType": {
+              "name": "CasesViewDto"
+            }
+          }
+        },
+        {
+          "name": "errors",
+          "type": {
+            "name": null,
+            "kind": "LIST",
+            "ofType": {
+              "name": "ErrorMessage"
+            }
+          }
+        },
+        {
+          "name": "message",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "name": "Map_String_ObjectScalar",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "requestId",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "status",
+          "type": {
+            "name": null,
+            "kind": "NON_NULL",
+            "ofType": {
+              "name": "Int"
+            }
+          }
+        }
+      ]
+    },
+    "casesViewDto": {
+      "fields": [
+        {
+          "name": "availOnHand",
+          "type": {
+            "name": "Long",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "bpImpact",
+          "type": {
+            "name": "Float",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "bu",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "categoryDesc",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "chamber",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "channel",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "cid",
+          "type": {
+            "name": "Long",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "dcNumber",
+          "type": {
+            "name": "Long",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "denominator",
+          "type": {
+            "name": "Float",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "departmentDesc",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "departmentNumber",
+          "type": {
+            "name": "Int",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "instock",
+          "type": {
+            "name": "Long",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "itemDesc",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "itemNumber",
+          "type": {
+            "name": "Int",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "lastYearMissCases",
+          "type": {
+            "name": "Float",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "loss",
+          "type": {
+            "name": "Long",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "missGroup",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "missReason",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "missSubReason",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "missedCases",
+          "type": {
+            "name": "Long",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "missedPercentage",
+          "type": {
+            "name": "Float",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "obslMiss",
+          "type": {
+            "name": "Float",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "obslScore",
+          "type": {
+            "name": "Float",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "originMabdDt",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "poNumber",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "reviewDate",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "scObslScore",
+          "type": {
+            "name": "Float",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "totalNeed",
+          "type": {
+            "name": "Long",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "totalOrders",
+          "type": {
+            "name": "Long",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "tyVsLy",
+          "type": {
+            "name": "Float",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "vendorName",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "vendorNumber",
+          "type": {
+            "name": "Int",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "yoy",
+          "type": {
+            "name": "Float",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        }
+      ]
+    },
+    "adjMissCases": {
+      "fields": [
+        {
+          "name": "missReasonCases",
+          "type": {
+            "name": "Map_String_Map_String_List_MissSubReasonScalar",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "ttlMiss",
+          "type": {
+            "name": "Long",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "ttlNeed",
+          "type": {
+            "name": "Long",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "ttlShip",
+          "type": {
+            "name": "Long",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        }
+      ]
+    }
+  }
+}

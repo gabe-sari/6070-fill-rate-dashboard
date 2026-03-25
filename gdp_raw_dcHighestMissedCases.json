@@ -1,0 +1,52 @@
+{
+  "errors": [
+    {
+      "message": "Validation error of type UnknownType: Unknown type FilterInput",
+      "locations": [
+        {
+          "line": 2,
+          "column": 37
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type UnknownArgument: Unknown field argument filter @ 'dcHighestMissedCases'",
+      "locations": [
+        {
+          "line": 3,
+          "column": 24
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type FieldUndefined: Field 'totalCount' in type 'CommonResponse_MissedReasonCasesScoreDto' is undefined @ 'dcHighestMissedCases/totalCount'",
+      "locations": [
+        {
+          "line": 4,
+          "column": 5
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type FieldUndefined: Field 'rows' in type 'CommonResponse_MissedReasonCasesScoreDto' is undefined @ 'dcHighestMissedCases/rows'",
+      "locations": [
+        {
+          "line": 5,
+          "column": 5
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    }
+  ]
+}

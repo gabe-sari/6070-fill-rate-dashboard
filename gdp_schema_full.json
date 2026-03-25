@@ -1,0 +1,710 @@
+{
+  "data": {
+    "__schema": {
+      "queryType": {
+        "fields": [
+          {
+            "name": "highestMissedItems",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "scControllableWeeklyData",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "lastWeekScControllableData",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "adjustments",
+            "args": []
+          },
+          {
+            "name": "missedSubReasonsTableData",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "storeObslInStockData",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "supplierAllMissedCases",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "affectedStoreScore",
+            "args": [
+              {
+                "name": "commonStoreRequest",
+                "type": {
+                  "name": "CommonStoreRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "affectedStoreTrend",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "chamberObslScore",
+            "args": [
+              {
+                "name": "chamberObslScoreRequest",
+                "type": {
+                  "name": "ChamberObslScoreRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "categoryMissedCases",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "userPreferences",
+            "args": []
+          },
+          {
+            "name": "userAdjustments",
+            "args": []
+          },
+          {
+            "name": "timeRange",
+            "args": [
+              {
+                "name": "view",
+                "type": {
+                  "name": "String",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "dcPerformanceScore",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "missCases",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "categoryHighestMissedCases",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "obslScObslScore",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "dcHighestMissedCases",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "supplierMissedCases",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "dcTypeScObslScore",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "itemMissedCases",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "subscriptionForPdf",
+            "args": [
+              {
+                "name": "subscriptionRequest",
+                "type": {
+                  "name": "SubscriptionPdfRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "yoyComparisonData",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "NetworkRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "chamberScObslScore",
+            "args": [
+              {
+                "name": "chamberObslScoreRequest",
+                "type": {
+                  "name": "ChamberObslScoreRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "departmentMissedCases",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "journeyOfOrdersData",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "networkSummaryData",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "NetworkRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "storePerformanceData",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "storeTrendData",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "lowObslInfo",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "scControllableScoreCard",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "dcPerformance",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "DcPerformanceRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "salesImpactData",
+            "args": [
+              {
+                "name": "commonStoreRequest",
+                "type": {
+                  "name": "CommonStoreRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "ghdSummary",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "scControllableMissedPercent",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "userPreferenceSetting",
+            "args": []
+          },
+          {
+            "name": "othersAdjustments",
+            "args": []
+          },
+          {
+            "name": "missedCasesTrendData",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "NetworkRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "dcMissedPercentage",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "storeItems",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "dcComparision",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "missedSubReasonsData",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "buMissedCases",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "dcTypeObslScore",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "sharePreference",
+            "args": [
+              {
+                "name": "sharePreferenceDTO",
+                "type": {
+                  "name": "SharePreferenceDTOInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "supplierHighestMissedCases",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "obslScoreCard",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "mapData",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "operationsMissedCases",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "missReason",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "waterfallChartData",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "userSubscriptions",
+            "args": []
+          },
+          {
+            "name": "marketTrendData",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "affectedStoreDcTrend",
+            "args": [
+              {
+                "name": "commonTrendRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "missReasonDonutData",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonTrendRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "globalFilters",
+            "args": [
+              {
+                "name": "commonFilterRequest",
+                "type": {
+                  "name": "CommonFilterRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          },
+          {
+            "name": "impactedStores",
+            "args": [
+              {
+                "name": "commonRequest",
+                "type": {
+                  "name": "CommonRequestInput",
+                  "kind": "INPUT_OBJECT",
+                  "ofType": null
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

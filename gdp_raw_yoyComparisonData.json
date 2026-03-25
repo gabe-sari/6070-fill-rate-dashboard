@@ -1,0 +1,52 @@
+{
+  "errors": [
+    {
+      "message": "Validation error of type UnknownType: Unknown type FilterInput",
+      "locations": [
+        {
+          "line": 2,
+          "column": 34
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type UnknownArgument: Unknown field argument filter @ 'yoyComparisonData'",
+      "locations": [
+        {
+          "line": 3,
+          "column": 21
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type FieldUndefined: Field 'totalCount' in type 'CommonResponse_YoyComparisonData' is undefined @ 'yoyComparisonData/totalCount'",
+      "locations": [
+        {
+          "line": 4,
+          "column": 5
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    },
+    {
+      "message": "Validation error of type FieldUndefined: Field 'rows' in type 'CommonResponse_YoyComparisonData' is undefined @ 'yoyComparisonData/rows'",
+      "locations": [
+        {
+          "line": 5,
+          "column": 5
+        }
+      ],
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    }
+  ]
+}
