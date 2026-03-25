@@ -34,6 +34,9 @@ Thumbs.db
 *.xlsx
 *.xls
 
+# Temp / scratch files
+tmp_resp.json
+
 # Logs
 logs/
 *.log
