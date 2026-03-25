@@ -134,6 +134,18 @@ class DataProcessor:
             ghd_type_breakdown=ghd_breakdown
         )
     
+    def process_df_to_dashboard(
+        self,
+        df: pd.DataFrame,
+        ghd_type: Optional[str] = None,
+        miss_reason: Optional[str] = None,
+        miss_sub_reason: Optional[str] = None
+    ) -> DashboardResponse:
+        """Pipeline: DataFrame -> Dashboard (used for GDP API data)."""
+        df = self.filter_data(df, ghd_type, miss_reason, miss_sub_reason)
+        records = self.process_records(df)
+        return self.create_dashboard_response(records)
+
     def process_csv_to_dashboard(
         self,
         csv_data: bytes,

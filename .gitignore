@@ -37,3 +37,11 @@ Thumbs.db
 # Logs
 logs/
 *.log
+
+# GDP exploration / debug files (not production code)
+gdp_raw_*.json
+gdp_schema*.json
+gdp_types.json
+gdp_item_missed_test.json
+gdp_debug_*.json
+rdc_analysis_results.json

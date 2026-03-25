@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from dotenv import load_dotenv
 
-from api.gdp_client import GDPClient
+from fetch_gdp import fetch_all_pages, rows_to_dataframe
 from services.data_processor import DataProcessor
 from models.schemas import DateRangeRequest, DashboardResponse
 
@@ -39,24 +39,21 @@ templates = Jinja2Templates(directory="templates")
 
 # Initialize services
 data_processor = DataProcessor()
-gdp_client = None
 
-try:
-    gdp_client = GDPClient()
-    logger.info("GDP Client initialized successfully")
-except ValueError as e:
-    logger.warning(f"GDP Client not initialized: {e}")
-    logger.warning("CSV upload will still work, but GDP integration requires SSOTOKEN")
+# GDP token from env (set via .env or environment variable)
+def _get_gdp_token() -> str | None:
+    return os.environ.get("SSOTOKEN", "").strip() or None
 
 
 @app.get("/", response_class=HTMLResponse)
 async def root(request: Request):
     """Render main dashboard page."""
+    token = _get_gdp_token()
     return templates.TemplateResponse(
         "index.html",
         {
             "request": request,
-            "has_gdp_client": gdp_client is not None
+            "has_gdp_token": bool(token)
         }
     )
 
@@ -121,38 +118,58 @@ async def fetch_from_gdp(
     miss_reason: Optional[str] = Form(None),
     miss_sub_reason: Optional[str] = Form(None)
 ):
-    """Fetch data from GDP API."""
-    if not gdp_client:
+    """Fetch data from GDP GraphQL API and render dashboard."""
+    token = _get_gdp_token()
+    if not token:
         return HTMLResponse(
-            content='<div class="bg-walmart-red-10 border border-walmart-red-100 rounded-lg p-4 text-walmart-red-100">GDP Client not configured. Please set SSOTOKEN in .env file.</div>',
+            content=(
+                '<div class="bg-red-50 border border-red-300 rounded-lg p-4 text-red-800">'
+                'GDP token not configured. Please set SSOTOKEN in your .env file.</div>'
+            ),
             status_code=503
         )
-    
+
     try:
-        # Fetch CSV data from GDP
-        csv_data = await gdp_client.download_csv(start_date, end_date, dc_number)
-        
-        # Process the data
-        dashboard = data_processor.process_csv_to_dashboard(
-            csv_data,
-            ghd_type=ghd_type if ghd_type else None,
-            miss_reason=miss_reason if miss_reason else None,
-            miss_sub_reason=miss_sub_reason if miss_sub_reason else None
+        logger.info(f"GDP fetch: DC {dc_number}  {start_date} -> {end_date}")
+        rows = fetch_all_pages(token, start_date, end_date, dc_number)
+
+        if not rows:
+            return HTMLResponse(
+                content=(
+                    '<div class="bg-yellow-50 border border-yellow-300 rounded-lg p-4 text-yellow-800">'
+                    f'No records found for DC {dc_number} between {start_date} and {end_date}.</div>'
+                ),
+                status_code=200
+            )
+
+        df = rows_to_dataframe(rows)
+        dashboard = data_processor.process_df_to_dashboard(
+            df,
+            ghd_type=ghd_type or None,
+            miss_reason=miss_reason or None,
+            miss_sub_reason=miss_sub_reason or None
         )
-        
-        # Return rendered template with embedded data
+
+        data = dashboard.model_dump()
+        data["data_source"] = "gdp_api"
+        data["gdp_note"] = (
+            "SLA timing gaps (avg hrs over deadline) require CSV upload — "
+            "timestamps are not available via the GDP GraphQL API."
+        )
+
+        logger.info(f"GDP fetch complete: {len(rows):,} rows, DC {dc_number}")
         return templates.TemplateResponse(
             "dashboard.html",
-            {
-                "request": request,
-                "data": dashboard.model_dump()
-            }
+            {"request": request, "data": data}
         )
-    
-    except Exception as e:
-        logger.error(f"Error fetching from GDP: {e}")
+
+    except Exception as exc:
+        logger.error(f"GDP fetch error: {exc}", exc_info=True)
         return HTMLResponse(
-            content=f'<div class="bg-walmart-red-10 border border-walmart-red-100 rounded-lg p-4 text-walmart-red-100">Error: {str(e)}</div>',
+            content=(
+                f'<div class="bg-red-50 border border-red-300 rounded-lg p-4 text-red-800">'
+                f'GDP fetch failed: {exc}</div>'
+            ),
             status_code=500
         )
 
@@ -162,7 +179,7 @@ async def health_check():
     """Health check endpoint."""
     return {
         "status": "healthy",
-        "gdp_configured": gdp_client is not None,
+        "gdp_token_configured": bool(_get_gdp_token()),
         "timestamp": datetime.now().isoformat()
     }
 
