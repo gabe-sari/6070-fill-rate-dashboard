@@ -1,0 +1,216 @@
+// ── Item Detail Modal ─────────────────────────────────────────────────────────────────
+// Inject modal shell into <body> once at dashboard load time.
+(function injectModalShell() {
+    if (document.getElementById('item-modal')) return;
+    const el = document.createElement('div');
+    el.id = 'item-modal';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-labelledby', 'modal-title');
+    el.style.cssText = [
+        'display:none',
+        'position:fixed',
+        'inset:0',
+        'z-index:9999',
+        'overflow-y:auto',
+        'padding:24px 16px',
+        'background:rgba(0,0,0,0.6)',
+        'backdrop-filter:blur(3px)',
+    ].join(';');
+    el.innerHTML = `
+        <div id="modal-card"
+             style="max-width:900px;margin:0 auto;background:#fff;border-radius:16px;
+                    box-shadow:0 25px 60px rgba(0,0,0,0.4);overflow:hidden;outline:none"
+             tabindex="-1">
+            <!-- Header bar -->
+            <div style="background:#0053e2;padding:16px 20px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+                <div>
+                    <p id="modal-subtitle" style="color:rgba(255,255,255,0.7);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin:0 0 2px"></p>
+                    <h2 id="modal-title" style="color:#fff;font-size:17px;font-weight:900;margin:0;line-height:1.3"></h2>
+                </div>
+                <button id="modal-close-btn"
+                        aria-label="Close item detail"
+                        style="flex-shrink:0;background:rgba(255,255,255,0.15);border:none;color:#fff;
+                               border-radius:8px;width:32px;height:32px;font-size:18px;cursor:pointer;
+                               display:flex;align-items:center;justify-content:center;line-height:1">
+                    &times;
+                </button>
+            </div>
+            <!-- Body -->
+            <div id="modal-body" style="padding:20px"></div>
+        </div>`;
+    document.body.appendChild(el);
+
+    // Close on backdrop click (not card click)
+    el.addEventListener('click', e => { if (e.target === el) closeItemModal(); });
+    document.getElementById('modal-close-btn').addEventListener('click', closeItemModal);
+
+    // Close on ESC
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && el.style.display !== 'none') closeItemModal();
+    });
+}());
+
+function openItemModal(itemNumber) {
+    const modal    = document.getElementById('item-modal');
+    const card     = document.getElementById('modal-card');
+    const subtitle = document.getElementById('modal-subtitle');
+    const title    = document.getElementById('modal-title');
+    const body     = document.getElementById('modal-body');
+
+    // All raw store-level rows for this item
+    const itemRecs = records.filter(r => String(r.item_number) === String(itemNumber));
+    if (!itemRecs.length) return;
+
+    const first = itemRecs[0];
+    subtitle.textContent = `Item #${itemNumber}`;
+    title.textContent    = first.item_description || '(no description)';
+
+    body.innerHTML = buildModalBody(itemRecs);
+
+    modal.style.display = 'block';
+    document.body.style.overflow = 'hidden';
+    card.focus();
+}
+
+function closeItemModal() {
+    document.getElementById('item-modal').style.display = 'none';
+    document.body.style.overflow = '';
+}
+
+function buildModalBody(recs) {
+    const first  = recs[0];
+    const dates  = [...new Set(recs.map(r => r.review_date).filter(Boolean))].sort();
+    const stores = new Set(recs.map(r => r.store_number).filter(Boolean));
+
+    // Aggregate stats
+    const totalMiss   = recs.reduce((s, r) => s + (r.obsl_miss || 0), 0);
+    const g2rVals     = recs.map(r => r.gate_to_receiving_hours).filter(v => v != null);
+    const r2pVals     = recs.map(r => r.receiving_to_putaway_hours).filter(v => v != null);
+    const overVals    = recs.map(r => r.putaway_sla_hours_over).filter(v => v != null);
+    const avg         = arr => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : null;
+
+    const dropMisses  = recs.filter(r => r.unload_sla_drop_miss);
+    const liveMisses  = recs.filter(r => r.unload_sla_live_miss);
+    const putMisses   = recs.filter(r => r.putaway_sla_miss);
+    const avgOver     = avg(overVals);
+
+    // ─ Meta strip ────────────────────────────────────────────────────────────────
+    const metaChip = (label, val, bg='#f3f4f6', color='#374151') =>
+        val ? `<span style="display:inline-flex;flex-direction:column;background:${bg};
+                    border-radius:8px;padding:5px 10px;margin:2px">
+                <span style="font-size:9px;font-weight:700;text-transform:uppercase;
+                             letter-spacing:.06em;color:#6b7280">${label}</span>
+                <span style="font-size:12px;font-weight:700;color:${color}">${esc(val)}</span>
+               </span>` : '';
+
+    const meta = `
+    <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid #e5e7eb">
+        ${metaChip('Miss Reason',  first.miss_reason, '#eff6ff', '#1d4ed8')}
+        ${metaChip('Sub Reason',   first.miss_sub_reason, '#fef9c3', '#92400e')}
+        ${metaChip('GHD Type',     first.ghd_type, '#fef3c7', '#b45309')}
+        ${metaChip('Pack Type',    first.pack_type)}
+        ${metaChip('Delivery Type',first.delivery_type)}
+    </div>`;
+
+    // ─ Stat cards ────────────────────────────────────────────────────────────────
+    const mCard = (label, value, color='#1e40af', bg='#eff6ff') =>
+        `<div style="background:${bg};border-radius:10px;padding:12px 14px;min-width:110px;flex:1">
+            <p style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:${color};margin:0 0 2px">${label}</p>
+            <p style="font-size:22px;font-weight:900;color:#111827;margin:0">${value}</p>
+         </div>`;
+
+    const dateRange = dates.length > 1 ? `${dates[0]} – ${dates[dates.length-1]}` : (dates[0] || 'N/A');
+    const stats = `
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px">
+        ${mCard('OBSL Miss Units', N(totalMiss), '#991b1b', '#fef2f2')}
+        ${mCard('Stores Hit',      stores.size)}
+        ${mCard('Review Dates',    dates.length)}
+        ${mCard('Avg Gate→Rcv',   F1(avg(g2rVals))+'h', '#065f46', '#ecfdf5')}
+        ${mCard('Avg Rcv→Put',    F1(avg(r2pVals))+'h', '#1e40af', '#eff6ff')}
+        ${avgOver != null ? mCard('Avg Over Putaway SLA', F1(avgOver)+'h over', '#7c2d12', '#fff7ed') : ''}
+    </div>`;
+
+    // ─ SLA flag bar ────────────────────────────────────────────────────────────────
+    const slaFlag = (label, count, extra='') => count === 0 ? '' :
+        `<div style="display:flex;align-items:center;gap:8px;background:#fef2f2;
+                     border:1px solid #fecaca;border-radius:8px;padding:8px 12px">
+            <span style="font-size:18px">&#x26A0;</span>
+            <div>
+                <p style="margin:0;font-size:12px;font-weight:800;color:#991b1b">${count} ${label}</p>
+                ${extra ? `<p style="margin:0;font-size:11px;color:#b91c1c">${extra}</p>` : ''}
+            </div>
+         </div>`;
+
+    const dropG2R = avg(dropMisses.map(r => r.gate_to_receiving_hours).filter(v=>v!=null));
+    const putOver = avg(putMisses.map(r => r.putaway_sla_hours_over).filter(v=>v!=null));
+
+    const sla = `
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px">
+        ${slaFlag('Unload SLA Drop misses (>48h gate→rcv)', dropMisses.length,
+            dropG2R != null ? `Avg gate→rcv: ${F1(dropG2R)}h` : '')}
+        ${slaFlag('Unload SLA Live misses (>4h gate→rcv)',  liveMisses.length)}
+        ${slaFlag('Putaway SLA misses (>8h rcv→put)',       putMisses.length,
+            putOver != null ? `Avg ${F1(putOver)}h over the 8-hr deadline` : '')}
+    </div>`;
+
+    // ─ Store-level detail table ─────────────────────────────────────────────────────────
+    const th = t => `<th style="padding:8px 10px;text-align:left;font-size:10px;font-weight:700;
+                                text-transform:uppercase;letter-spacing:.04em;color:#6b7280;
+                                white-space:nowrap;background:#f9fafb;border-bottom:2px solid #e5e7eb">${t}</th>`;
+
+    const sorted = [...recs].sort((a, b) => {
+        const d = (a.review_date||'').localeCompare(b.review_date||'');
+        return d !== 0 ? d : String(a.store_number||'').localeCompare(String(b.store_number||''));
+    });
+
+    const flagCell = r => {
+        const f = [];
+        if (r.unload_sla_drop_miss) f.push('<span style="background:#fef9c3;color:#92400e;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">DROP&gt;48h</span>');
+        if (r.unload_sla_live_miss) f.push('<span style="background:#ffedd5;color:#c2410c;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">LIVE&gt;4h</span>');
+        if (r.putaway_sla_miss)     f.push('<span style="background:#fee2e2;color:#b91c1c;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">PUT&gt;8h</span>');
+        return f.join(' ') || '<span style="color:#d1d5db">—</span>';
+    };
+
+    const rows = sorted.map(r => `
+        <tr style="border-bottom:1px solid #f3f4f6">
+            <td style="padding:7px 10px;font-size:12px;white-space:nowrap;color:#374151">${esc(r.review_date||'—')}</td>
+            <td style="padding:7px 10px;font-size:12px;font-weight:700;color:#374151">${esc(String(r.store_number||'—'))}</td>
+            <td style="padding:7px 10px;font-size:13px;font-weight:800;color:#b91c1c;text-align:right">${N(r.obsl_miss)}</td>
+            <td style="padding:7px 10px;font-size:11px;color:#6b7280;white-space:nowrap">${esc(r.gate_in_timestamp||'—')}</td>
+            <td style="padding:7px 10px;font-size:11px;color:#6b7280;white-space:nowrap">${esc(r.receiving_timestamp||'—')}</td>
+            <td style="padding:7px 10px;font-size:11px;color:#6b7280;white-space:nowrap">${esc(r.putaway_timestamp||'—')}</td>
+            <td style="padding:7px 10px;font-size:12px;text-align:right;${r.gate_to_receiving_hours>48?'color:#c2410c;font-weight:700':''}"
+                >${F1(r.gate_to_receiving_hours)}</td>
+            <td style="padding:7px 10px;font-size:12px;text-align:right;${r.receiving_to_putaway_hours>8?'color:#b91c1c;font-weight:700':''}"
+                >${F1(r.receiving_to_putaway_hours)}</td>
+            <td style="padding:7px 10px;font-size:11px;color:#6b7280;white-space:nowrap">${esc(r.tup_snapshot_ts||'—')}</td>
+            <td style="padding:7px 10px;font-size:12px;text-align:right">${F1(r.gate_to_tup_hours)}</td>
+            <td style="padding:7px 10px;font-size:12px;text-align:right">${F1(r.tup_to_received_hours)}</td>
+            <td style="padding:7px 10px">${flagCell(r)}</td>
+        </tr>`).join('');
+
+    const table = `
+    <p style="font-size:12px;font-weight:700;color:#374151;margin:0 0 8px">
+        &#x1F4CB; Store-level breakdown — ${sorted.length} record${sorted.length!==1?'s':''}
+        across ${stores.size} store${stores.size!==1?'s':''} on ${dates.length} date${dates.length!==1?'s':''}
+        <span style="color:#9ca3af;font-weight:400">(${dateRange})</span>
+    </p>
+    <div style="overflow-x:auto;border-radius:10px;border:1px solid #e5e7eb">
+        <table style="width:100%;border-collapse:collapse;font-family:inherit">
+            <thead><tr>
+                ${th('Date')} ${th('Store')} ${th('OBSL Miss')} ${th('Gate-In')}
+                ${th('Receiving')} ${th('Putaway')} ${th('Gate→Rcv h')}
+                ${th('Rcv→Put h')} ${th('TUP Declared')} ${th('Gate→TUP h')}
+                ${th('TUP→Rcv h')} ${th('SLA Flags')}
+            </tr></thead>
+            <tbody>${rows}</tbody>
+        </table>
+    </div>`;
+
+    return meta + stats + sla + table;
+}
+
+// Expose globally so inline onclick handlers can reach it
+window.openItemModal  = openItemModal;
+window.closeItemModal = closeItemModal;
