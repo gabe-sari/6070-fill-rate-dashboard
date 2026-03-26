@@ -90,8 +90,10 @@ function badge(text, cls) {
 function slaFlags(r) {
     const f = [];
     const dropThresh = r.unload_sla_drop_threshold || 48;
+    const ch = (r.channel || '').toUpperCase();
+    const liveLbl = ch === 'ASSEMBLY' ? 'LIVE&gt;72h(TUP)' : 'LIVE&gt;48h';
     if (r.unload_sla_drop_miss) f.push(badge(`DROP&gt;${dropThresh}h`, 'bg-yellow-100 text-yellow-800'));
-    if (r.unload_sla_live_miss) f.push(badge('LIVE&gt;4h',  'bg-orange-100 text-orange-800'));
+    if (r.unload_sla_live_miss) f.push(badge(liveLbl, 'bg-orange-100 text-orange-800'));
     if (r.putaway_sla_miss)     f.push(badge('PUTAWAY&gt;8h','bg-red-100 text-red-700'));
     return f.join('') || '<span class="text-gray-300">\u2014</span>';
 }
@@ -108,8 +110,8 @@ function channelBadge(ch) {
     const cls   = upper === 'ASSEMBLY' ? 'bg-purple-100 text-purple-700'
                 : upper === 'STAPLE'   ? 'bg-teal-100 text-teal-700'
                 : 'bg-gray-100 text-gray-600';
-    const label = upper === 'ASSEMBLY' ? 'Assembly 72h'
-                : upper === 'STAPLE'   ? 'Staple 48h'
+    const label = upper === 'ASSEMBLY' ? 'Assembly (72h TUP)'
+                : upper === 'STAPLE'   ? 'Staple (48h Gate-In)'
                 : ch;
     return badge(label, cls);
 }
@@ -164,7 +166,7 @@ function buildTUPSection() {
     return `
     <div class="bg-white rounded-xl shadow p-5 mb-6">
         <h3 class="font-bold text-gray-700 mb-1">&#x1F69B; TUP &mdash; Trailer Unload Prioritization Analysis</h3>
-        <p class="text-xs text-gray-400 mb-4">Was this trailer flagged for priority unloading before the 48-hr SLA window closed?</p>
+        <p class="text-xs text-gray-400 mb-4">Assembly: TUP Snapshot → Received vs 72h &bull; Staple: Gate-In → Received vs 48h</p>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             ${scenarioCard('TUP within 48h \u2014 DC Execution Gap', S.tup_flagged_within_sla, pct(S.tup_flagged_within_sla),
                 'TUP declared in time \u2014 DC still missed SLA','border-red-500','bg-red-50','text-red-600')}
@@ -187,15 +189,21 @@ function buildSummaryTab() {
         ${statCard('Total Exceptions',   N(S.total_misses),           null,                           'border-blue-600','text-blue-600')}
         ${statCard('OBSL Miss Units',    N(S.total_obsl_miss_units),  null,                           'border-red-600','text-red-600')}
         ${statCard('Putaway SLA Miss',   N(S.putaway_sla_miss_count), '&gt;8 hrs',                   'border-red-500','text-red-500')}
-        ${statCard('Avg Over SLA',       F1(S.avg_putaway_sla_hours_over)+' hrs', 'over 8-hr deadline','border-red-400','text-red-400')}
-        ${statCard('Unload Drop Misses',
-            N(S.unload_sla_drop_count),
-            `Assembly (72h): ${N(S.unload_sla_assembly_count)} &nbsp;|&nbsp; Staple (48h): ${N(S.unload_sla_staple_count)}`,
-            'border-yellow-500','text-yellow-600')}
-        ${statCard('Unload Live Misses', N(S.unload_sla_live_count),  '&gt;4 hrs',                   'border-orange-500','text-orange-600')}
+        ${statCard('Avg Over Putaway SLA', F1(S.avg_putaway_sla_hours_over)+' hrs', 'over 8-hr deadline','border-red-400','text-red-400')}
+        ${statCard('Assembly Unload SLA',
+            N((S.unload_sla_assembly_count||0) + (S.unload_sla_live_assembly_count||0)),
+            `72h from TUP Snapshot &bull; Drop: ${N(S.unload_sla_assembly_count)} &bull; Live: ${N(S.unload_sla_live_assembly_count)}`
+            + (S.avg_assembly_unload_hours_over != null ? ` &bull; Avg ${F1(S.avg_assembly_unload_hours_over)}h over` : ''),
+            'border-purple-500','text-purple-600')}
+        ${statCard('Staple Unload SLA',
+            N((S.unload_sla_staple_count||0) + (S.unload_sla_live_staple_count||0)),
+            `48h from Gate-In &bull; Drop: ${N(S.unload_sla_staple_count)} &bull; Live: ${N(S.unload_sla_live_staple_count)}`
+            + (S.avg_staple_unload_hours_over != null ? ` &bull; Avg ${F1(S.avg_staple_unload_hours_over)}h over` : ''),
+            'border-teal-500','text-teal-600')}
         ${statCard('RDC Workload Miss',  N(S.rdc_workload_count),
             S.avg_rdc_workload_hours_missed ? 'Avg '+F1(S.avg_rdc_workload_hours_missed)+' hrs over' : null,
             'border-purple-500','text-purple-600')}
+        ${statCard('Avg Gate\u2192Rcv',  F1(S.avg_gate_to_receiving_hours)+' hrs', null,             'border-blue-400','text-blue-500')}
         ${statCard('Avg Gate\u2192Rcv',  F1(S.avg_gate_to_receiving_hours)+' hrs', null,             'border-blue-400','text-blue-500')}
     </div>
     <div class="bg-white rounded-xl shadow p-5 mb-6">
@@ -213,8 +221,8 @@ function buildSummaryTab() {
             ${buildBucketBars(buckets)}
         </div>
         <div class="bg-white rounded-xl shadow p-5">
-            <h3 class="font-bold text-gray-700 mb-1">&#x1F69C; Unload SLA Drop &mdash; Hours Over 48-hr Deadline</h3>
-            <p class="text-xs text-gray-400 mb-4">Each bar = % of <strong>all</strong> unload SLA drop misses</p>
+            <h3 class="font-bold text-gray-700 mb-1">&#x1F69C; Unload SLA Drop &mdash; Hours Over Deadline</h3>
+            <p class="text-xs text-gray-400 mb-4">Assembly: &gt;72h from TUP Snapshot &bull; Staple: &gt;48h from Gate-In</p>
             ${buildBucketBars(dropBuckets)}
         </div>
     </div>

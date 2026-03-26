@@ -139,11 +139,24 @@ class SLACalculator:
             over = receiving_to_putaway_hours - self.PUTAWAY_SLA_HOURS
             putaway_sla_hours_over = over if over > 0 else None
 
-        # Hours over the channel-specific Unload SLA Drop (gate-in → receiving)
-        unload_drop_hours_over = None
-        if unload_sla_drop_miss and gate_to_receiving_hours is not None:
-            over = gate_to_receiving_hours - unload_sla_hours
-            unload_drop_hours_over = over if over > 0 else None
+        # Hours over the channel-specific Unload SLA
+        # Assembly: clock = TUP Snapshot → Receiving, threshold = 72h
+        # Staple:   clock = Gate In      → Receiving, threshold = 48h
+        def _unload_hours_over(is_miss: bool) -> Optional[float]:
+            if not is_miss:
+                return None
+            if channel == "ASSEMBLY":
+                if tup_to_received_hours is None:
+                    return None
+                over = tup_to_received_hours - self.UNLOAD_SLA_ASSEMBLY_HOURS
+            else:
+                if gate_to_receiving_hours is None:
+                    return None
+                over = gate_to_receiving_hours - self.UNLOAD_SLA_STAPLE_HOURS
+            return over if over > 0 else None
+
+        unload_drop_hours_over = _unload_hours_over(unload_sla_drop_miss)
+        unload_live_hours_over = _unload_hours_over(unload_sla_live_miss)
 
         delivery_type = clean_value(row.get("Delivery Type Code"))
         # Normalise channel to title-case for display (ASSEMBLY -> Assembly)
@@ -173,6 +186,7 @@ class SLACalculator:
             putaway_sla_miss=putaway_sla_miss,
             putaway_sla_hours_over=putaway_sla_hours_over,
             unload_drop_hours_over=unload_drop_hours_over,
+            unload_live_hours_over=unload_live_hours_over,
             tup_snapshot_ts=clean_value(row.get("Tup Snapshot Ts")),
             gate_to_tup_hours=gate_to_tup_hours,
             tup_to_received_hours=tup_to_received_hours,
@@ -196,7 +210,10 @@ class SLACalculator:
                 total_records=0, total_misses=0, total_obsl_miss_units=0,
                 unload_sla_drop_count=0, unload_sla_assembly_count=0,
                 unload_sla_staple_count=0, unload_sla_live_count=0,
+                unload_sla_live_assembly_count=0, unload_sla_live_staple_count=0,
                 avg_gate_to_receiving_hours=None,
+                avg_assembly_tup_to_received=None, avg_staple_gate_to_receiving=None,
+                avg_assembly_unload_hours_over=None, avg_staple_unload_hours_over=None,
                 putaway_sla_miss_count=0, avg_putaway_sla_hours_over=None,
                 avg_receiving_to_putaway_hours=None,
                 rdc_workload_count=0, avg_rdc_workload_hours_missed=None,
@@ -214,16 +231,57 @@ class SLACalculator:
         unload_sla_drop_count  = sum(1 for r in records if r.unload_sla_drop_miss)
         unload_sla_assembly_count = sum(
             1 for r in records
-            if r.unload_sla_drop_miss
-            and (r.channel or '').upper() == 'ASSEMBLY'
+            if r.unload_sla_drop_miss and (r.channel or '').upper() == 'ASSEMBLY'
         )
         unload_sla_staple_count = sum(
             1 for r in records
-            if r.unload_sla_drop_miss
-            and (r.channel or '').upper() == 'STAPLE'
+            if r.unload_sla_drop_miss and (r.channel or '').upper() == 'STAPLE'
         )
-        unload_sla_live_count  = sum(1 for r in records if r.unload_sla_live_miss)
+        unload_sla_live_count = sum(1 for r in records if r.unload_sla_live_miss)
+        unload_sla_live_assembly_count = sum(
+            1 for r in records
+            if r.unload_sla_live_miss and (r.channel or '').upper() == 'ASSEMBLY'
+        )
+        unload_sla_live_staple_count = sum(
+            1 for r in records
+            if r.unload_sla_live_miss and (r.channel or '').upper() == 'STAPLE'
+        )
         putaway_sla_miss_count = sum(1 for r in records if r.putaway_sla_miss)
+
+        # Per-channel unload averages (drop + live combined)
+        def _avg(vals):
+            return sum(vals) / len(vals) if vals else None
+
+        assembly_unload_recs = [
+            r for r in records
+            if (r.unload_sla_drop_miss or r.unload_sla_live_miss)
+            and (r.channel or '').upper() == 'ASSEMBLY'
+        ]
+        staple_unload_recs = [
+            r for r in records
+            if (r.unload_sla_drop_miss or r.unload_sla_live_miss)
+            and (r.channel or '').upper() == 'STAPLE'
+        ]
+        avg_assembly_tup_to_received = _avg(
+            [r.tup_to_received_hours for r in assembly_unload_recs
+             if r.tup_to_received_hours is not None]
+        )
+        avg_staple_gate_to_receiving = _avg(
+            [r.gate_to_receiving_hours for r in staple_unload_recs
+             if r.gate_to_receiving_hours is not None]
+        )
+        assembly_over_vals = [
+            v for r in assembly_unload_recs
+            for v in [r.unload_drop_hours_over, r.unload_live_hours_over]
+            if v is not None
+        ]
+        staple_over_vals = [
+            v for r in staple_unload_recs
+            for v in [r.unload_drop_hours_over, r.unload_live_hours_over]
+            if v is not None
+        ]
+        avg_assembly_unload_hours_over = _avg(assembly_over_vals)
+        avg_staple_unload_hours_over   = _avg(staple_over_vals)
         
         # Calculate averages
         gate_to_receiving_times = [
@@ -318,7 +376,13 @@ class SLACalculator:
             unload_sla_assembly_count=unload_sla_assembly_count,
             unload_sla_staple_count=unload_sla_staple_count,
             unload_sla_live_count=unload_sla_live_count,
+            unload_sla_live_assembly_count=unload_sla_live_assembly_count,
+            unload_sla_live_staple_count=unload_sla_live_staple_count,
             avg_gate_to_receiving_hours=avg_gate_to_receiving,
+            avg_assembly_tup_to_received=avg_assembly_tup_to_received,
+            avg_staple_gate_to_receiving=avg_staple_gate_to_receiving,
+            avg_assembly_unload_hours_over=avg_assembly_unload_hours_over,
+            avg_staple_unload_hours_over=avg_staple_unload_hours_over,
             putaway_sla_miss_count=putaway_sla_miss_count,
             avg_putaway_sla_hours_over=avg_putaway_hours_over,
             avg_receiving_to_putaway_hours=avg_receiving_to_putaway,

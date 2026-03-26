@@ -98,6 +98,24 @@ document.querySelectorAll('[data-sort-col]').forEach(th => {
     th.addEventListener('click', () => handleSort(th.dataset.sortCol));
 });
 
+// Channel dropdown
+const chanSel = document.getElementById('channel-select');
+if (chanSel) {
+    chanSel.addEventListener('change', () => {
+        channelFilter = chanSel.value;
+        renderTableBody();
+    });
+}
+
+// Miss Sub Reason dropdown
+const subSel = document.getElementById('sub-reason-select');
+if (subSel) {
+    subSel.addEventListener('change', () => {
+        subReasonFilter = subSel.value;
+        renderTableBody();
+    });
+}
+
 function updateTUPButtons() {
     document.querySelectorAll('.tup-filter-btn').forEach(btn => {
         const active = btn.dataset.tup === tupFilter;

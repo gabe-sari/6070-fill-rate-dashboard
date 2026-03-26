@@ -80,28 +80,40 @@ const COLS = [
     { key:'tup_to_received_hours',      label:'TUP\u2192Rcv (h)', type:'num' },
 ];
 
-// ── Sort + TUP filter state ──────────────────────────────────────────────────────────────
+// ── Sort + filter state ─────────────────────────────────────────────────────────────
 let sortCol = 'obsl_miss', sortDir = 'desc';
-let tupFilter = 'all'; // 'all' | 'within' | 'late' | 'none'
+let tupFilter       = 'all'; // 'all' | 'within' | 'late' | 'none'
+let channelFilter   = 'all'; // 'all' | 'Assembly' | 'Staple'
+let subReasonFilter = 'all'; // 'all' | any miss_sub_reason value
 
-function tupBadge(within) {
-    if (within === true)  return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-red-100 text-red-700">Within 48h</span>';
-    if (within === false) return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-orange-100 text-orange-700">After 48h</span>';
-    return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 text-gray-500">No TUP</span>';
+// Build unique sub-reason list for dropdown
+const SUB_REASONS = ['all', ...[
+    ...new Set(records.map(r => r.miss_sub_reason).filter(Boolean))
+].sort()];
+
+function applyFilters(rows) {
+    return rows.filter(r => {
+        if (tupFilter !== 'all') {
+            if (tupFilter === 'within' && r.tup_declared_within_sla !== true)  return false;
+            if (tupFilter === 'late'   && r.tup_declared_within_sla !== false) return false;
+            if (tupFilter === 'none'   && r.tup_declared_within_sla !== null)  return false;
+        }
+        if (channelFilter !== 'all' && (r.channel || '') !== channelFilter) return false;
+        if (subReasonFilter !== 'all' && (r.miss_sub_reason || '') !== subReasonFilter) return false;
+        return true;
+    });
 }
 
-function applyTUPFilter(rows) {
-    if (tupFilter === 'all')    return rows;
-    if (tupFilter === 'within') return rows.filter(r => r.tup_declared_within_sla === true);
-    if (tupFilter === 'late')   return rows.filter(r => r.tup_declared_within_sla === false);
-    if (tupFilter === 'none')   return rows.filter(r => r.tup_declared_within_sla === null);
-    return rows;
+function tupBadge(within) {
+    if (within === true)  return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-red-100 text-red-700">Within SLA</span>';
+    if (within === false) return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-orange-100 text-orange-700">After SLA</span>';
+    return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 text-gray-500">No TUP</span>';
 }
 
 function sortedRecords() {
     const col   = COLS.find(c => c.key === sortCol);
     const isNum = col && col.type === 'num';
-    return applyTUPFilter([...groupedRecords]).sort((a, b) => {
+    return applyFilters([...groupedRecords]).sort((a, b) => {
         const av  = a[sortCol] ?? (isNum ? -Infinity : '');
         const bv  = b[sortCol] ?? (isNum ? -Infinity : '');
         const cmp = isNum ? Number(av) - Number(bv) : String(av).localeCompare(String(bv));
@@ -230,12 +242,41 @@ function buildRecordsTab() {
             &#x2B07; Export Full Dataset CSV
         </button>
     </div>
-    <div class="flex flex-wrap gap-2 mb-4 items-center">
-        <span class="text-xs font-bold text-gray-500 uppercase tracking-wide mr-1">&#x1F69B; TUP Filter:</span>
-        <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors" data-tup="all">All Trailers</button>
-        <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors" data-tup="within">TUP within 48h \u2014 DC Gap</button>
-        <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors" data-tup="late">TUP after 48h \u2014 Too Late</button>
-        <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors" data-tup="none">No TUP \u2014 HO Gap</button>
+    <div class="flex flex-wrap gap-3 mb-4 items-end">
+        <!-- Miss Sub Reason dropdown -->
+        <div class="flex flex-col gap-1">
+            <label class="text-xs font-bold text-gray-500 uppercase tracking-wide">Miss Sub Reason</label>
+            <select id="sub-reason-select"
+                class="border border-gray-300 rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-700
+                       bg-white focus:outline-none focus:ring-2 focus:ring-blue-400 cursor-pointer">
+                ${SUB_REASONS.map(v =>
+                    `<option value="${esc(v)}" ${v === subReasonFilter ? 'selected' : ''}>
+                        ${v === 'all' ? 'All Sub Reasons' : esc(v)}
+                    </option>`
+                ).join('')}
+            </select>
+        </div>
+        <!-- Channel dropdown -->
+        <div class="flex flex-col gap-1">
+            <label class="text-xs font-bold text-gray-500 uppercase tracking-wide">Channel</label>
+            <select id="channel-select"
+                class="border border-gray-300 rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-700
+                       bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 cursor-pointer">
+                <option value="all"   ${channelFilter==='all'       ? 'selected' : ''}>All Channels</option>
+                <option value="Assembly" ${channelFilter==='Assembly' ? 'selected' : ''}>&#x1F7E3; Assembly (72h TUP)</option>
+                <option value="Staple"   ${channelFilter==='Staple'   ? 'selected' : ''}>&#x1F7E2; Staple (48h Gate-In)</option>
+            </select>
+        </div>
+        <!-- TUP filter buttons -->
+        <div class="flex flex-col gap-1">
+            <label class="text-xs font-bold text-gray-500 uppercase tracking-wide">&#x1F69B; TUP Status</label>
+            <div class="flex gap-2">
+                <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors" data-tup="all">All</button>
+                <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors" data-tup="within">Within SLA</button>
+                <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors" data-tup="late">Too Late</button>
+                <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors" data-tup="none">No TUP</button>
+            </div>
+        </div>
     </div>
     <div class="bg-white rounded-xl shadow overflow-hidden">
         <div class="overflow-x-auto">
