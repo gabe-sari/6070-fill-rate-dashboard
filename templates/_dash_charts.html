@@ -1,0 +1,216 @@
+// ── SVG Daily Trend Chart ─────────────────────────────────────────────────────────
+function buildTrendSVG(trend) {
+    if (!trend.length) return '<p class="text-gray-400 text-sm">No trend data</p>';
+    const W=640, H=260, mL=60, mT=16, mR=64, mB=48;
+    const cW = W-mL-mR, cH = H-mT-mB;
+    const n   = trend.length;
+    const slot = cW / n;
+    const bW   = slot * 0.52;
+    const maxU = Math.max(...trend.map(t => t.obsl_miss_units), 1);
+    const maxC = Math.max(...trend.map(t => t.exception_count), 1);
+    const xC   = i => mL + i * slot + slot / 2;
+    const yU   = v => mT + cH - (v / maxU * cH);
+    const yC   = v => mT + cH - (v / maxC * cH);
+
+    let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" class="w-full">`;
+    for (let g = 0; g <= 4; g++) {
+        const y = mT + (cH / 4) * g;
+        svg += `<line x1="${mL}" y1="${y}" x2="${mL+cW}" y2="${y}" stroke="#e5e7eb" stroke-width="1"/>`;
+        const unitVal = Math.round(maxU - (maxU / 4) * g);
+        const cntVal  = Math.round(maxC - (maxC / 4) * g);
+        svg += `<text x="${mL-6}" y="${y+4}" text-anchor="end" font-size="10" fill="#6b7280">${unitVal.toLocaleString()}</text>`;
+        svg += `<text x="${mL+cW+6}" y="${y+4}" text-anchor="start" font-size="10" fill="#d97706">${cntVal.toLocaleString()}</text>`;
+    }
+    trend.forEach((t, i) => {
+        const bH = t.obsl_miss_units / maxU * cH;
+        const x  = mL + i * slot + (slot - bW) / 2;
+        const y  = mT + cH - bH;
+        svg += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bW.toFixed(1)}" height="${bH.toFixed(1)}"
+            fill="#0053e2" rx="3" opacity="0.85">
+            <title>${t.date}&#10;OBSL Miss Units: ${t.obsl_miss_units.toLocaleString()}</title>
+        </rect>`;
+        if (bH > 22) {
+            svg += `<text x="${(x + bW/2).toFixed(1)}" y="${(y+14).toFixed(1)}" text-anchor="middle"
+                font-size="9" fill="white" font-weight="bold">${t.obsl_miss_units.toLocaleString()}</text>`;
+        }
+    });
+    const pts = trend.map((t, i) => `${xC(i).toFixed(1)},${yC(t.exception_count).toFixed(1)}`).join(' ');
+    svg += `<polyline points="${pts}" fill="none" stroke="#ffc220" stroke-width="2.5" stroke-linejoin="round"/>`;
+    trend.forEach((t, i) => {
+        const cx = xC(i), cy = yC(t.exception_count);
+        svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5" fill="#ffc220" stroke="white" stroke-width="1.5">
+            <title>${t.date}&#10;Exceptions: ${t.exception_count.toLocaleString()}</title>
+        </circle>`;
+        svg += `<text x="${cx.toFixed(1)}" y="${(cy-9).toFixed(1)}" text-anchor="middle"
+            font-size="9" fill="#92400e" font-weight="bold">${t.exception_count.toLocaleString()}</text>`;
+    });
+    trend.forEach((t, i) => {
+        svg += `<text x="${xC(i).toFixed(1)}" y="${H-mB+16}" text-anchor="middle"
+            font-size="10" fill="#374151">${fmtDate(t.date)}</text>`;
+    });
+    svg += `<line x1="${mL}" y1="${mT}" x2="${mL}" y2="${mT+cH}" stroke="#9ca3af" stroke-width="1"/>`;
+    svg += `<line x1="${mL}" y1="${mT+cH}" x2="${mL+cW}" y2="${mT+cH}" stroke="#9ca3af" stroke-width="1"/>`;
+    svg += `<rect x="${mL}" y="${H-14}" width="12" height="10" fill="#0053e2" rx="2"/>`;
+    svg += `<text x="${mL+16}" y="${H-5}" font-size="10" fill="#374151">OBSL Miss Units</text>`;
+    svg += `<circle cx="${mL+130}" cy="${H-9}" r="5" fill="#ffc220"/>`;
+    svg += `<text x="${mL+140}" y="${H-5}" font-size="10" fill="#374151">Exception Count</text>`;
+    svg += `</svg>`;
+    return svg;
+}
+
+// ── Putaway SLA Bucket Chart ───────────────────────────────────────────────────────
+function buildBucketBars(buckets) {
+    const total  = buckets.reduce((sum, b) => sum + b.count, 0) || 1;
+    const colors = ['bg-green-400','bg-yellow-400','bg-orange-400',
+                    'bg-red-400','bg-red-600','bg-red-800'];
+    return buckets.map((b, i) => {
+        const pct        = total > 0 ? (b.count / total * 100) : 0;
+        const pctRounded = Math.round(pct * 10) / 10;
+        return `<div class="mb-3">
+            <div class="flex justify-between text-xs mb-1">
+                <span class="font-semibold text-gray-700">${esc(b.label)}</span>
+                <span class="text-gray-500">${b.count.toLocaleString()} records &middot;
+                    ${b.obsl_miss_units.toLocaleString()} units &middot;
+                    <span class="font-bold text-gray-700">${pctRounded}% of total</span></span>
+            </div>
+            <div class="w-full bg-gray-100 rounded-full h-5">
+                <div class="h-5 rounded-full ${colors[i] || 'bg-gray-400'} flex items-center pl-2"
+                     style="width:${Math.max(pct, pct > 0 ? 2 : 0)}%">
+                    ${pct > 8 ? `<span class="text-xs text-white font-bold">${pctRounded}%</span>` : ''}
+                </div>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+// ── SLA flag badges ────────────────────────────────────────────────────────────────
+function badge(text, cls) {
+    return `<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded ${cls} mr-1">${text}</span>`;
+}
+function slaFlags(r) {
+    const f = [];
+    if (r.unload_sla_drop_miss) f.push(badge('DROP>48h', 'bg-yellow-100 text-yellow-800'));
+    if (r.unload_sla_live_miss) f.push(badge('LIVE>4h',  'bg-orange-100 text-orange-800'));
+    if (r.putaway_sla_miss)     f.push(badge('PUTAWAY>8h','bg-red-100 text-red-700'));
+    return f.join('') || '<span class="text-gray-300">\u2014</span>';
+}
+function ghdBadge(g) {
+    if (!g) return '<span class="text-gray-400">N/A</span>';
+    const cls = g==='BREAKPACK'  ? 'bg-yellow-100 text-yellow-700'
+              : g==='CONVEYABLE' ? 'bg-blue-100 text-blue-700'
+              : 'bg-gray-100 text-gray-600';
+    return badge(g, cls);
+}
+
+// ── TUP Analysis Section ──────────────────────────────────────────────────────────
+function buildTUPSection() {
+    const total = S.tup_flagged_within_sla + S.tup_flagged_after_sla + S.tup_not_flagged;
+    if (total === 0) return '';
+
+    const pct = n => total > 0 ? (n / total * 100).toFixed(1) : '0.0';
+
+    function scenarioCard(label, count, pctVal, sublabel, border, bg, text) {
+        const barW = Math.round(pctVal);
+        return `<div class="rounded-xl border-2 ${border} ${bg} p-4">
+            <div class="text-xs font-bold uppercase tracking-wider ${text} mb-1">${label}</div>
+            <div class="text-3xl font-black text-gray-800">${count.toLocaleString()}</div>
+            <div class="text-xs text-gray-500 mb-2">${sublabel}</div>
+            <div class="w-full bg-white bg-opacity-60 rounded-full h-2">
+                <div class="h-2 rounded-full ${border.replace('border-','bg-')}" style="width:${barW}%"></div>
+            </div>
+            <div class="text-xs font-semibold ${text} mt-1">${pctVal}% of Unload SLA Drop</div>
+        </div>`;
+    }
+
+    function timingBar() {
+        const g2t = S.avg_gate_to_tup_hours, t2r = S.avg_tup_to_received_hours;
+        if (!g2t && !t2r) return '';
+        const totalH  = (g2t||0) + (t2r||0) || 1;
+        const g2tPct  = g2t ? Math.round(g2t / totalH * 100) : 0;
+        const t2rPct  = t2r ? Math.round(t2r / totalH * 100) : 0;
+        return `
+        <div class="mt-4 pt-4 border-t border-gray-100">
+            <p class="text-xs font-bold text-gray-600 mb-2">Average TUP Timeline (hours)</p>
+            <div class="flex items-center gap-2 text-xs text-gray-500 mb-1">
+                <span class="font-semibold">Gate-In</span>
+                <span class="flex-1 text-center">\u2192 TUP declared (avg ${F1(g2t)}h) \u2192</span>
+                <span class="font-semibold">Received</span>
+            </div>
+            <div class="w-full flex rounded-full overflow-hidden h-6">
+                <div class="bg-blue-200 flex items-center justify-center text-xs font-bold text-blue-800"
+                     style="width:${g2tPct}%">${g2tPct > 12 ? F1(g2t)+'h' : ''}</div>
+                <div class="bg-yellow-300 flex items-center justify-center text-xs font-bold text-yellow-800"
+                     style="width:${t2rPct}%">${t2rPct > 12 ? F1(t2r)+'h' : ''}</div>
+            </div>
+            <div class="flex gap-4 mt-1 text-xs text-gray-400">
+                <span><span class="inline-block w-3 h-3 rounded bg-blue-200 mr-1"></span>Gate-In \u2192 TUP</span>
+                <span><span class="inline-block w-3 h-3 rounded bg-yellow-300 mr-1"></span>TUP \u2192 Received (48-hr SLA)</span>
+            </div>
+        </div>`;
+    }
+
+    return `
+    <div class="bg-white rounded-xl shadow p-5 mb-6">
+        <h3 class="font-bold text-gray-700 mb-1">&#x1F69B; TUP &mdash; Trailer Unload Prioritization Analysis</h3>
+        <p class="text-xs text-gray-400 mb-4">Was this trailer flagged for priority unloading before the 48-hr SLA window closed?</p>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            ${scenarioCard('TUP within 48h \u2014 DC Execution Gap', S.tup_flagged_within_sla, pct(S.tup_flagged_within_sla),
+                'TUP declared in time \u2014 DC still missed SLA','border-red-500','bg-red-50','text-red-600')}
+            ${scenarioCard('TUP after 48h \u2014 Flagged Too Late', S.tup_flagged_after_sla, pct(S.tup_flagged_after_sla),
+                'SLA window had already closed when TUP was declared','border-orange-400','bg-orange-50','text-orange-600')}
+            ${scenarioCard('No TUP \u2014 System / HO Gap', S.tup_not_flagged, pct(S.tup_not_flagged),
+                'Trailer never flagged for priority unloading','border-gray-400','bg-gray-50','text-gray-600')}
+        </div>
+        ${timingBar()}
+    </div>`;
+}
+
+// ── Summary Tab ───────────────────────────────────────────────────────────────────
+function buildSummaryTab() {
+    const ghdItems = Object.entries(ghdBreak)
+        .map(([k,v]) => ({reason: k||'Unknown', count: v}))
+        .sort((a,b) => b.count-a.count);
+    return `
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+        ${statCard('Total Exceptions',   N(S.total_misses),           null,                           'border-blue-600','text-blue-600')}
+        ${statCard('OBSL Miss Units',    N(S.total_obsl_miss_units),  null,                           'border-red-600','text-red-600')}
+        ${statCard('Putaway SLA Miss',   N(S.putaway_sla_miss_count), '&gt;8 hrs',                   'border-red-500','text-red-500')}
+        ${statCard('Avg Over SLA',       F1(S.avg_putaway_sla_hours_over)+' hrs', 'over 8-hr deadline','border-red-400','text-red-400')}
+        ${statCard('Unload Drop Misses', N(S.unload_sla_drop_count),  '&gt;48 hrs',                  'border-yellow-500','text-yellow-600')}
+        ${statCard('Unload Live Misses', N(S.unload_sla_live_count),  '&gt;4 hrs',                   'border-orange-500','text-orange-600')}
+        ${statCard('RDC Workload Miss',  N(S.rdc_workload_count),
+            S.avg_rdc_workload_hours_missed ? 'Avg '+F1(S.avg_rdc_workload_hours_missed)+' hrs over' : null,
+            'border-purple-500','text-purple-600')}
+        ${statCard('Avg Gate\u2192Rcv',  F1(S.avg_gate_to_receiving_hours)+' hrs', null,             'border-blue-400','text-blue-500')}
+    </div>
+    <div class="bg-white rounded-xl shadow p-5 mb-6">
+        <h3 class="font-bold text-gray-700 mb-1">&#x1F4C5; Daily Trend &mdash;
+            OBSL Miss Units <span class="text-blue-600">(bars)</span> &amp;
+            Exception Count <span class="text-yellow-600">(line)</span></h3>
+        <p class="text-xs text-gray-400 mb-3">Hover bars and dots for exact values</p>
+        ${buildTrendSVG(trend)}
+    </div>
+    ${buildTUPSection()}
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        <div class="bg-white rounded-xl shadow p-5">
+            <h3 class="font-bold text-gray-700 mb-1">&#x23F1; Putaway SLA &mdash; Hours Over 8-hr Deadline</h3>
+            <p class="text-xs text-gray-400 mb-4">Each bar = % of <strong>all</strong> putaway SLA misses</p>
+            ${buildBucketBars(buckets)}
+        </div>
+        <div class="bg-white rounded-xl shadow p-5">
+            <h3 class="font-bold text-gray-700 mb-1">&#x1F69C; Unload SLA Drop &mdash; Hours Over 48-hr Deadline</h3>
+            <p class="text-xs text-gray-400 mb-4">Each bar = % of <strong>all</strong> unload SLA drop misses</p>
+            ${buildBucketBars(dropBuckets)}
+        </div>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        <div class="bg-white rounded-xl shadow p-5">
+            <h3 class="font-bold text-gray-700 mb-4">&#x1F4CA; Miss Reason Breakdown</h3>
+            ${cssBar(missBreak, 'bg-blue-500')}
+        </div>
+        <div class="bg-white rounded-xl shadow p-5">
+            <h3 class="font-bold text-gray-700 mb-4">&#x1F4E6; GHD Type Distribution</h3>
+            ${cssBar(ghdItems, 'bg-yellow-400')}
+        </div>
+    </div>`;
+}

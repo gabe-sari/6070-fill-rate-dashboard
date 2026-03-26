@@ -1,0 +1,70 @@
+// ── Wolfpack Sidebar ──────────────────────────────────────────────────────────────────
+function buildSidebar() {
+    const dates = records.map(r => r.review_date).filter(Boolean).sort();
+    const span  = dates.length
+        ? (dates[0] === dates[dates.length-1]
+            ? dates[0]
+            : `${dates[0]} &ndash; ${dates[dates.length-1]}`)
+        : 'N/A';
+
+    const activeFilter =
+        (S.unload_sla_drop_count > 0 && S.putaway_sla_miss_count === 0)  ? 'Unload SLA Drop'
+      : (S.putaway_sla_miss_count > 0 && S.unload_sla_drop_count === 0) ? 'Putaway SLA'
+      : (S.unload_sla_live_count > 0  && S.unload_sla_drop_count === 0
+         && S.putaway_sla_miss_count === 0)                               ? 'Unload SLA Live'
+      : 'All Sub-Reasons';
+
+    return `
+    <div class="w-44 flex-shrink-0">
+        <div class="sticky top-4 rounded-2xl overflow-hidden shadow-xl" style="background:#2a2f3b">
+
+            <!-- Mascot image (falls back to wolf emoji if file not yet copied) -->
+            <div class="flex items-center justify-center pt-4 pb-1 px-2">
+                <img src="/static/images/wolfpack.png"
+                     alt="Shelby Wolfpack mascot"
+                     class="w-full object-contain max-h-52"
+                     onerror="this.style.display='none';document.getElementById('wolf-fallback').style.display='flex'">
+                <div id="wolf-fallback"
+                     style="display:none;flex-direction:column;align-items:center;padding:20px 0">
+                    <span style="font-size:60px">&#x1F43A;</span>
+                    <p style="color:#6b7280;font-size:10px;margin-top:4px">Add wolfpack.png<br>to static/images/</p>
+                </div>
+            </div>
+
+            <!-- Title -->
+            <div class="text-center px-3 pb-3">
+                <p class="text-xs font-black uppercase tracking-widest" style="color:#ffc220">Shelby</p>
+                <p class="text-lg font-black uppercase tracking-wider text-white" style="letter-spacing:0.05em">Wolfpack</p>
+                <p class="text-xs" style="color:#6b7280">DC 6070</p>
+            </div>
+
+            <!-- Gold-blue gradient divider -->
+            <div style="height:2px;background:linear-gradient(90deg,#ffc220,#0053e2)"></div>
+
+            <!-- Quick stats -->
+            <div class="px-3 py-3 space-y-3">
+                <div class="text-center">
+                    <p class="text-2xl font-black text-white">${N(S.total_misses)}</p>
+                    <p class="text-xs leading-tight" style="color:#9ca3af">Exceptions</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-2xl font-black" style="color:#ffc220">${N(S.total_obsl_miss_units)}</p>
+                    <p class="text-xs leading-tight" style="color:#9ca3af">OBSL Miss Units</p>
+                </div>
+                <div class="rounded-lg px-2 py-2 text-center" style="background:#1e2330">
+                    <p class="text-xs font-bold text-white truncate" title="${activeFilter}">${activeFilter}</p>
+                    <p class="text-xs" style="color:#6b7280">Active Filter</p>
+                </div>
+                <div class="rounded-lg px-2 py-2 text-center" style="background:#1e2330">
+                    <p class="text-xs font-bold text-white" style="word-break:break-word;line-height:1.3">${span}</p>
+                    <p class="text-xs" style="color:#6b7280">Date Range</p>
+                </div>
+            </div>
+
+            <!-- Footer -->
+            <div class="text-center pb-3">
+                <p class="text-xs" style="color:#4b5563">&#x1F436; Code Puppy</p>
+            </div>
+        </div>
+    </div>`;
+}

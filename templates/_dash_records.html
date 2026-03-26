@@ -1,0 +1,232 @@
+// ── Group store-level records into one row per (item, date) ──────────────────
+function groupByItemDate(recs) {
+    const map = new Map();
+    recs.forEach(r => {
+        const key = `${r.item_number}||${r.review_date}`;
+        if (!map.has(key)) {
+            map.set(key, {
+                review_date: r.review_date, item_number: r.item_number,
+                item_description: r.item_description, obsl_miss: 0,
+                stores_affected: new Set(),
+                miss_reason: r.miss_reason, miss_sub_reason: r.miss_sub_reason,
+                ghd_type: r.ghd_type, pack_type: r.pack_type,
+                delivery_type: r.delivery_type,
+                gate_in_timestamp: null, receiving_timestamp: null,
+                putaway_timestamp: null, tup_snapshot_ts: null,
+                gate_to_receiving_hrs: [], receiving_to_putaway_hrs: [],
+                gate_to_tup_hrs: [], tup_to_received_hrs: [],
+                tup_declared_within_sla: undefined,
+                putaway_sla_miss: false, unload_sla_drop_miss: false, unload_sla_live_miss: false,
+            });
+        }
+        const g = map.get(key);
+        g.obsl_miss += (r.obsl_miss || 0);
+        if (r.store_number) g.stores_affected.add(r.store_number);
+        if (!g.gate_in_timestamp   && r.gate_in_timestamp)   g.gate_in_timestamp   = r.gate_in_timestamp;
+        if (!g.receiving_timestamp && r.receiving_timestamp) g.receiving_timestamp = r.receiving_timestamp;
+        if (!g.putaway_timestamp   && r.putaway_timestamp)   g.putaway_timestamp   = r.putaway_timestamp;
+        if (!g.tup_snapshot_ts     && r.tup_snapshot_ts)     g.tup_snapshot_ts     = r.tup_snapshot_ts;
+        if (r.gate_to_receiving_hours    != null) g.gate_to_receiving_hrs.push(r.gate_to_receiving_hours);
+        if (r.receiving_to_putaway_hours != null) g.receiving_to_putaway_hrs.push(r.receiving_to_putaway_hours);
+        if (r.gate_to_tup_hours          != null) g.gate_to_tup_hrs.push(r.gate_to_tup_hours);
+        if (r.tup_to_received_hours      != null) g.tup_to_received_hrs.push(r.tup_to_received_hours);
+        // TUP scenario: worst-case per item (null > false > true)
+        if (r.tup_declared_within_sla === null && g.tup_declared_within_sla !== false)
+            g.tup_declared_within_sla = null;
+        else if (r.tup_declared_within_sla === false)
+            g.tup_declared_within_sla = false;
+        else if (r.tup_declared_within_sla === true && g.tup_declared_within_sla === undefined)
+            g.tup_declared_within_sla = true;
+        if (r.putaway_sla_miss)     g.putaway_sla_miss     = true;
+        if (r.unload_sla_drop_miss) g.unload_sla_drop_miss = true;
+        if (r.unload_sla_live_miss) g.unload_sla_live_miss = true;
+    });
+    const avg = arr => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : null;
+    return Array.from(map.values()).map(g => ({
+        ...g,
+        stores_affected:            g.stores_affected.size,
+        gate_to_receiving_hours:    avg(g.gate_to_receiving_hrs),
+        receiving_to_putaway_hours: avg(g.receiving_to_putaway_hrs),
+        gate_to_tup_hours:          avg(g.gate_to_tup_hrs),
+        tup_to_received_hours:      avg(g.tup_to_received_hrs),
+        tup_declared_within_sla:    g.tup_declared_within_sla === undefined ? null : g.tup_declared_within_sla,
+    }));
+}
+
+const groupedRecords = groupByItemDate(records);
+
+// ── Columns definition ─────────────────────────────────────────────────────────────────
+const COLS = [
+    { key:'review_date',                label:'Review Date',    type:'str' },
+    { key:'item_number',                label:'Item #',         type:'str' },
+    { key:'item_description',           label:'Description',    type:'str' },
+    { key:'stores_affected',            label:'Stores Hit',     type:'num' },
+    { key:'obsl_miss',                  label:'Total OBSL Miss',type:'num' },
+    { key:'miss_reason',                label:'Miss Reason',    type:'str' },
+    { key:'miss_sub_reason',            label:'Sub Reason',     type:'str' },
+    { key:'ghd_type',                   label:'GHD Type',       type:'str' },
+    { key:'pack_type',                  label:'Pack Type',      type:'str' },
+    { key:'delivery_type',              label:'Del Type',       type:'str' },
+    { key:'gate_in_timestamp',          label:'Gate-In',        type:'str' },
+    { key:'receiving_timestamp',        label:'Receiving',      type:'str' },
+    { key:'putaway_timestamp',          label:'Putaway',        type:'str' },
+    { key:'gate_to_receiving_hours',    label:'Gate\u2192Rcv (h)', type:'num' },
+    { key:'receiving_to_putaway_hours', label:'Rcv\u2192Put (h)',  type:'num' },
+    { key:'tup_snapshot_ts',            label:'TUP Declared',   type:'str' },
+    { key:'gate_to_tup_hours',          label:'Gate\u2192TUP (h)',type:'num' },
+    { key:'tup_to_received_hours',      label:'TUP\u2192Rcv (h)', type:'num' },
+];
+
+// ── Sort + TUP filter state ──────────────────────────────────────────────────────────────
+let sortCol = 'obsl_miss', sortDir = 'desc';
+let tupFilter = 'all'; // 'all' | 'within' | 'late' | 'none'
+
+function tupBadge(within) {
+    if (within === true)  return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-red-100 text-red-700">Within 48h</span>';
+    if (within === false) return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-orange-100 text-orange-700">After 48h</span>';
+    return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 text-gray-500">No TUP</span>';
+}
+
+function applyTUPFilter(rows) {
+    if (tupFilter === 'all')    return rows;
+    if (tupFilter === 'within') return rows.filter(r => r.tup_declared_within_sla === true);
+    if (tupFilter === 'late')   return rows.filter(r => r.tup_declared_within_sla === false);
+    if (tupFilter === 'none')   return rows.filter(r => r.tup_declared_within_sla === null);
+    return rows;
+}
+
+function sortedRecords() {
+    const col   = COLS.find(c => c.key === sortCol);
+    const isNum = col && col.type === 'num';
+    return applyTUPFilter([...groupedRecords]).sort((a, b) => {
+        const av  = a[sortCol] ?? (isNum ? -Infinity : '');
+        const bv  = b[sortCol] ?? (isNum ? -Infinity : '');
+        const cmp = isNum ? Number(av) - Number(bv) : String(av).localeCompare(String(bv));
+        return sortDir === 'asc' ? cmp : -cmp;
+    });
+}
+
+function renderTableBody() {
+    const tbody = document.getElementById('rec-tbody');
+    if (!tbody) return;
+    tbody.innerHTML = sortedRecords().map(r => `
+    <tr class="hover:bg-gray-50 border-b border-gray-100 text-sm">
+        <td class="px-3 py-2 whitespace-nowrap">${esc(r.review_date)}</td>
+        <td class="px-3 py-2 font-mono text-blue-700 font-semibold">${esc(r.item_number)}</td>
+        <td class="px-3 py-2 max-w-[180px] truncate" title="${esc(r.item_description)}">${esc(r.item_description)}</td>
+        <td class="px-3 py-2 text-center">
+            <span class="inline-block bg-gray-100 text-gray-600 text-xs font-semibold px-2 py-0.5 rounded-full">${r.stores_affected}</span>
+        </td>
+        <td class="px-3 py-2 text-right font-bold text-red-700">${N(r.obsl_miss)}</td>
+        <td class="px-3 py-2 text-xs">${esc(r.miss_reason ?? '')}</td>
+        <td class="px-3 py-2 text-xs">${esc(r.miss_sub_reason ?? '')}</td>
+        <td class="px-3 py-2">${ghdBadge(r.ghd_type)}</td>
+        <td class="px-3 py-2 text-xs">${esc(r.pack_type ?? '\u2014')}</td>
+        <td class="px-3 py-2 text-xs">${esc(r.delivery_type ?? '\u2014')}</td>
+        <td class="px-3 py-2 whitespace-nowrap text-xs text-gray-500">${esc(r.gate_in_timestamp ?? '\u2014')}</td>
+        <td class="px-3 py-2 whitespace-nowrap text-xs text-gray-500">${esc(r.receiving_timestamp ?? '\u2014')}</td>
+        <td class="px-3 py-2 whitespace-nowrap text-xs text-gray-500">${esc(r.putaway_timestamp ?? '\u2014')}</td>
+        <td class="px-3 py-2 text-right text-xs">${F1(r.gate_to_receiving_hours)}</td>
+        <td class="px-3 py-2 text-right text-xs">${F1(r.receiving_to_putaway_hours)}</td>
+        <td class="px-3 py-2 whitespace-nowrap text-xs">${esc(r.tup_snapshot_ts ?? '\u2014')}</td>
+        <td class="px-3 py-2 text-right text-xs ${r.gate_to_tup_hours != null && r.gate_to_tup_hours > 48 ? 'text-orange-600 font-semibold' : ''}">${F1(r.gate_to_tup_hours)}</td>
+        <td class="px-3 py-2 text-right text-xs ${r.tup_to_received_hours != null && r.tup_to_received_hours > 48 ? 'text-red-600 font-semibold' : ''}">${F1(r.tup_to_received_hours)}</td>
+    </tr>`).join('');
+    updateSortIndicators();
+}
+
+function updateSortIndicators() {
+    document.querySelectorAll('[data-sort-col]').forEach(th => {
+        const arrow = th.querySelector('.sort-arrow');
+        if (!arrow) return;
+        if (th.dataset.sortCol === sortCol) {
+            arrow.textContent = sortDir === 'asc' ? ' \u25B2' : ' \u25BC';
+            arrow.style.opacity = '1';
+        } else {
+            arrow.textContent = ' \u25B2';
+            arrow.style.opacity = '0.25';
+        }
+    });
+}
+
+function handleSort(colKey) {
+    if (sortCol === colKey) {
+        sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+    } else {
+        sortCol = colKey;
+        sortDir = COLS.find(c => c.key === colKey)?.type === 'num' ? 'desc' : 'asc';
+    }
+    renderTableBody();
+}
+
+// ── CSV Export ─────────────────────────────────────────────────────────────────────
+function exportCSV() {
+    const allKeys = [
+        'review_date','week_start_date','item_number','item_description',
+        'store_number','pack_type','ghd_type','delivery_type',
+        'obsl_miss','miss_reason','miss_sub_reason',
+        'gate_in_timestamp','receiving_timestamp','putaway_timestamp',
+        'gate_to_receiving_hours','receiving_to_putaway_hours',
+        'putaway_sla_hours_over','unload_sla_drop_miss',
+        'unload_sla_live_miss','putaway_sla_miss',
+    ];
+    const header = allKeys.join(',');
+    const rows   = records.map(r =>
+        allKeys.map(k => {
+            const v = r[k];
+            if (v == null) return '';
+            const s = String(v);
+            return s.includes(',') || s.includes('"') || s.includes('\n')
+                ? '"' + s.replace(/"/g,'""') + '"' : s;
+        }).join(',')
+    );
+    const csv   = [header, ...rows].join('\n');
+    const blob  = new Blob([csv], { type: 'text/csv' });
+    const url   = URL.createObjectURL(blob);
+    const a     = document.createElement('a');
+    const dates = records.map(r => r.review_date).filter(Boolean).sort();
+    const from  = dates[0]  || 'start';
+    const to    = dates[dates.length-1] || 'end';
+    const sub   = (records[0]?.miss_sub_reason || 'ALL').replace(/\s+/g,'_');
+    a.download  = `RDC_6070_FillRate_${sub}_${from}_${to}.csv`;
+    a.href = url;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+// ── Records Tab ────────────────────────────────────────────────────────────────────
+function buildRecordsTab() {
+    const thCls = 'px-3 py-3 text-left text-xs font-bold text-gray-500 uppercase cursor-pointer select-none hover:bg-gray-100';
+    const headers = COLS.map(c =>
+        `<th class="${thCls}" data-sort-col="${c.key}">${c.label}<span class="sort-arrow text-gray-400"> &#x25B2;</span></th>`
+    ).join('');
+    return `
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+            <p class="text-sm text-gray-700 font-semibold">
+                ${groupedRecords.length.toLocaleString()} item events
+                <span class="text-gray-400 font-normal">(${records.length.toLocaleString()} store-level records &mdash; exported in full CSV)</span>
+            </p>
+            <p class="text-xs text-gray-400">Each row = one item on one review date &mdash; sorted by Total OBSL Miss &#x2193;</p>
+        </div>
+        <button onclick="exportCSV()"
+            class="bg-green-600 hover:bg-green-700 text-white text-sm font-bold px-4 py-2 rounded-lg flex items-center gap-2 transition-colors">
+            &#x2B07; Export Full Dataset CSV
+        </button>
+    </div>
+    <div class="flex flex-wrap gap-2 mb-4 items-center">
+        <span class="text-xs font-bold text-gray-500 uppercase tracking-wide mr-1">&#x1F69B; TUP Filter:</span>
+        <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors" data-tup="all">All Trailers</button>
+        <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors" data-tup="within">TUP within 48h \u2014 DC Gap</button>
+        <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors" data-tup="late">TUP after 48h \u2014 Too Late</button>
+        <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors" data-tup="none">No TUP \u2014 HO Gap</button>
+    </div>
+    <div class="bg-white rounded-xl shadow overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="min-w-full">
+                <thead class="bg-gray-50 sticky top-0"><tr>${headers}</tr></thead>
+                <tbody id="rec-tbody"></tbody>
+            </table>
+        </div>
+    </div>`;
+}

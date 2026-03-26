@@ -1,21 +1,28 @@
-<!-- RDC Fill Rate Dashboard - tabs, charts, sortable table, CSV export -->
+<!-- RDC Fill Rate Dashboard
+     Orchestrator: data init + helpers + includes + assembler + wiring.
+     Heavy logic lives in the three partials below (all under 300 lines each):
+       _dash_charts.html   — buildTrendSVG, buildBucketBars, buildTUPSection, buildSummaryTab
+       _dash_records.html  — groupByItemDate, COLS, sorting, renderTableBody, exportCSV, buildRecordsTab
+       _dash_sidebar.html  — buildSidebar (Wolfpack mascot + quick stats)
+-->
 <script>
 (function () {
-// ── Data ─────────────────────────────────────────────────────────────────────
-const D       = {{ data | tojson }};
-const S       = D.summary;
-const records = D.records   || [];
-const trend       = D.daily_trend || [];
-const buckets     = D.putaway_sla_buckets || [];
-const dropBuckets = D.unload_drop_sla_buckets || [];
-const missBreak = D.miss_reason_breakdown || [];
-const ghdBreak  = D.ghd_type_breakdown    || {};
 
-// ── Helpers ─────────────────────────────────────────────────────────────────────
-const N   = v => v == null ? 'N/A' : Number(v).toLocaleString();
-const F1  = v => v == null ? 'N/A' : Number(v).toFixed(1);
-const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-const fmtDate = d => d ? d.slice(5) : '—';  // MM-DD from YYYY-MM-DD
+// ── Data (injected by Jinja2) ─────────────────────────────────────────────────────────────
+const D           = {{ data | tojson }};
+const S           = D.summary;
+const records     = D.records              || [];
+const trend       = D.daily_trend          || [];
+const buckets     = D.putaway_sla_buckets  || [];
+const dropBuckets = D.unload_drop_sla_buckets || [];
+const missBreak   = D.miss_reason_breakdown   || [];
+const ghdBreak    = D.ghd_type_breakdown      || {};
+
+// ── Shared helpers ─────────────────────────────────────────────────────────────────
+const N       = v  => v  == null ? 'N/A' : Number(v).toLocaleString();
+const F1      = v  => v  == null ? 'N/A' : Number(v).toFixed(1);
+const esc     = s  => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const fmtDate = d  => d ? d.slice(5) : '\u2014';  // MM-DD from YYYY-MM-DD
 
 function statCard(label, value, sub, border, text) {
     return `<div class="rounded-xl border-2 ${border} p-4 bg-white">
@@ -44,540 +51,36 @@ function cssBar(items, color, valueKey='count') {
     }).join('');
 }
 
-// ── SVG Daily Trend Chart ─────────────────────────────────────────────────────────
-function buildTrendSVG(trend) {
-    if (!trend.length) return '<p class="text-gray-400 text-sm">No trend data</p>';
-    const W=640, H=260, mL=60, mT=16, mR=64, mB=48;
-    const cW = W-mL-mR, cH = H-mT-mB;
-    const n   = trend.length;
-    const slot = cW / n;
-    const bW   = slot * 0.52;
-    const maxU = Math.max(...trend.map(t => t.obsl_miss_units), 1);
-    const maxC = Math.max(...trend.map(t => t.exception_count), 1);
-    const xC   = i => mL + i * slot + slot / 2;       // center x of slot i
-    const yU   = v => mT + cH - (v / maxU * cH);      // y for units bar
-    const yC   = v => mT + cH - (v / maxC * cH);      // y for count line
+// ── Partials (Jinja2 include — pure JS, no template syntax) ──────────────────────
+{% include '_dash_charts.html' %}
+{% include '_dash_records.html' %}
+{% include '_dash_sidebar.html' %}
 
-    // Grid lines (5 horizontal)
-    let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" class="w-full">`;
-    for (let g = 0; g <= 4; g++) {
-        const y = mT + (cH / 4) * g;
-        svg += `<line x1="${mL}" y1="${y}" x2="${mL+cW}" y2="${y}" stroke="#e5e7eb" stroke-width="1"/>`;
-        const unitVal = Math.round(maxU - (maxU / 4) * g);
-        const cntVal  = Math.round(maxC - (maxC / 4) * g);
-        svg += `<text x="${mL-6}" y="${y+4}" text-anchor="end" font-size="10" fill="#6b7280">${unitVal.toLocaleString()}</text>`;
-        svg += `<text x="${mL+cW+6}" y="${y+4}" text-anchor="start" font-size="10" fill="#d97706">${cntVal.toLocaleString()}</text>`;
-    }
-
-    // Bars (OBSL Miss Units)
-    trend.forEach((t, i) => {
-        const bH = t.obsl_miss_units / maxU * cH;
-        const x  = mL + i * slot + (slot - bW) / 2;
-        const y  = mT + cH - bH;
-        svg += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bW.toFixed(1)}" height="${bH.toFixed(1)}"
-            fill="#0053e2" rx="3" opacity="0.85">
-            <title>${t.date}&#10;OBSL Miss Units: ${t.obsl_miss_units.toLocaleString()}</title>
-        </rect>`;
-        // Value label on bar if bar is tall enough
-        if (bH > 22) {
-            svg += `<text x="${(x + bW/2).toFixed(1)}" y="${(y+14).toFixed(1)}" text-anchor="middle"
-                font-size="9" fill="white" font-weight="bold">${t.obsl_miss_units.toLocaleString()}</text>`;
-        }
-    });
-
-    // Line path (Exception Count)
-    const pts = trend.map((t, i) => `${xC(i).toFixed(1)},${yC(t.exception_count).toFixed(1)}`).join(' ');
-    svg += `<polyline points="${pts}" fill="none" stroke="#ffc220" stroke-width="2.5" stroke-linejoin="round"/>`;
-
-    // Dots + tooltips
-    trend.forEach((t, i) => {
-        const cx = xC(i), cy = yC(t.exception_count);
-        svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5" fill="#ffc220" stroke="white" stroke-width="1.5">
-            <title>${t.date}&#10;Exceptions: ${t.exception_count.toLocaleString()}</title>
-        </circle>`;
-        svg += `<text x="${cx.toFixed(1)}" y="${(cy-9).toFixed(1)}" text-anchor="middle"
-            font-size="9" fill="#92400e" font-weight="bold">${t.exception_count.toLocaleString()}</text>`;
-    });
-
-    // X-axis labels
-    trend.forEach((t, i) => {
-        svg += `<text x="${xC(i).toFixed(1)}" y="${H-mB+16}" text-anchor="middle"
-            font-size="10" fill="#374151">${fmtDate(t.date)}</text>`;
-    });
-
-    // Axis lines
-    svg += `<line x1="${mL}" y1="${mT}" x2="${mL}" y2="${mT+cH}" stroke="#9ca3af" stroke-width="1"/>`;
-    svg += `<line x1="${mL}" y1="${mT+cH}" x2="${mL+cW}" y2="${mT+cH}" stroke="#9ca3af" stroke-width="1"/>`;
-
-    // Legend
-    svg += `<rect x="${mL}" y="${H-14}" width="12" height="10" fill="#0053e2" rx="2"/>`;
-    svg += `<text x="${mL+16}" y="${H-5}" font-size="10" fill="#374151">OBSL Miss Units</text>`;
-    svg += `<circle cx="${mL+130}" cy="${H-9}" r="5" fill="#ffc220"/>`;
-    svg += `<text x="${mL+140}" y="${H-5}" font-size="10" fill="#374151">Exception Count</text>`;
-    svg += `</svg>`;
-    return svg;
-}
-
-// ── Putaway SLA Bucket Chart ───────────────────────────────────────────────────────
-function buildBucketBars(buckets) {
-    const total = buckets.reduce((sum, b) => sum + b.count, 0) || 1;
-    const colors = ['bg-green-400','bg-yellow-400','bg-orange-400',
-                    'bg-red-400','bg-red-600','bg-red-800'];
-    return buckets.map((b, i) => {
-        const pct = total > 0 ? (b.count / total * 100) : 0;
-        const pctRounded = Math.round(pct * 10) / 10;
-        return `<div class="mb-3">
-            <div class="flex justify-between text-xs mb-1">
-                <span class="font-semibold text-gray-700">${esc(b.label)}</span>
-                <span class="text-gray-500">${b.count.toLocaleString()} records &middot; ${b.obsl_miss_units.toLocaleString()} units &middot; <span class="font-bold text-gray-700">${pctRounded}% of total</span></span>
-            </div>
-            <div class="w-full bg-gray-100 rounded-full h-5">
-                <div class="h-5 rounded-full ${colors[i] || 'bg-gray-400'} flex items-center pl-2"
-                     style="width:${Math.max(pct, pct > 0 ? 2 : 0)}%">
-                    ${pct > 8 ? `<span class="text-xs text-white font-bold">${pctRounded}%</span>` : ''}
-                </div>
-            </div>
-        </div>`;
-    }).join('');
-}
-
-// ── SLA flag badge ───────────────────────────────────────────────────────────────────
-function badge(text, cls) {
-    return `<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded ${cls} mr-1">${text}</span>`;
-}
-function slaFlags(r) {
-    const f = [];
-    if (r.unload_sla_drop_miss) f.push(badge('DROP>48h','bg-yellow-100 text-yellow-800'));
-    if (r.unload_sla_live_miss) f.push(badge('LIVE>4h','bg-orange-100 text-orange-800'));
-    if (r.putaway_sla_miss)     f.push(badge('PUTAWAY>8h','bg-red-100 text-red-700'));
-    return f.join('') || '<span class="text-gray-300">—</span>';
-}
-function ghdBadge(g) {
-    if (!g) return '<span class="text-gray-400">N/A</span>';
-    const cls = g==='BREAKPACK' ? 'bg-yellow-100 text-yellow-700'
-              : g==='CONVEYABLE' ? 'bg-blue-100 text-blue-700'
-              : 'bg-gray-100 text-gray-600';
-    return badge(g, cls);
-}
-
-// ── TUP Analysis Section ───────────────────────────────────────────────────────────────────
-function buildTUPSection() {
-    const total = S.tup_flagged_within_sla + S.tup_flagged_after_sla + S.tup_not_flagged;
-    if (total === 0) return ''; // no TUP data — non-unload dataset
-
-    const pct = n => total > 0 ? (n / total * 100).toFixed(1) : '0.0';
-
-    // Three scenario cards
-    function scenarioCard(label, count, pctVal, sublabel, border, bg, text) {
-        const barW = Math.round(pctVal);
-        return `<div class="rounded-xl border-2 ${border} ${bg} p-4">
-            <div class="text-xs font-bold uppercase tracking-wider ${text} mb-1">${label}</div>
-            <div class="text-3xl font-black text-gray-800">${count.toLocaleString()}</div>
-            <div class="text-xs text-gray-500 mb-2">${sublabel}</div>
-            <div class="w-full bg-white bg-opacity-60 rounded-full h-2">
-                <div class="h-2 rounded-full ${border.replace('border-','bg-')}" style="width:${barW}%"></div>
-            </div>
-            <div class="text-xs font-semibold ${text} mt-1">${pctVal}% of Unload SLA Drop</div>
-        </div>`;
-    }
-
-    // TUP timing bar: Gate-In → TUP → Received on a normalized timeline
-    function timingBar() {
-        const g2t = S.avg_gate_to_tup_hours;
-        const t2r = S.avg_tup_to_received_hours;
-        if (!g2t && !t2r) return '';
-        const g2tH = g2t  ? F1(g2t)  : 'N/A';
-        const t2rH = t2r  ? F1(t2r)  : 'N/A';
-        const totalH = (g2t||0) + (t2r||0) || 1;
-        const g2tPct = g2t  ? Math.round(g2t  / totalH * 100) : 0;
-        const t2rPct = t2r  ? Math.round(t2r  / totalH * 100) : 0;
-        return `
-        <div class="mt-4 pt-4 border-t border-gray-100">
-            <p class="text-xs font-bold text-gray-600 mb-2">Average TUP Timeline (hours)</p>
-            <div class="flex items-center gap-2 text-xs text-gray-500 mb-1">
-                <span class="font-semibold">Gate-In</span>
-                <span class="flex-1 text-center">&#x2192; TUP declared (avg ${g2tH}h) &#x2192;</span>
-                <span class="font-semibold">Received</span>
-            </div>
-            <div class="w-full flex rounded-full overflow-hidden h-6">
-                <div class="bg-blue-200 flex items-center justify-center text-xs font-bold text-blue-800"
-                     style="width:${g2tPct}%" title="Gate-In to TUP: ${g2tH}h">
-                    ${g2tPct > 12 ? g2tH + 'h' : ''}
-                </div>
-                <div class="bg-yellow-300 flex items-center justify-center text-xs font-bold text-yellow-800"
-                     style="width:${t2rPct}%" title="TUP to Received: ${t2rH}h">
-                    ${t2rPct > 12 ? t2rH + 'h' : ''}
-                </div>
-            </div>
-            <div class="flex gap-4 mt-1 text-xs text-gray-400">
-                <span><span class="inline-block w-3 h-3 rounded bg-blue-200 mr-1"></span>Gate-In &#x2192; TUP</span>
-                <span><span class="inline-block w-3 h-3 rounded bg-yellow-300 mr-1"></span>TUP &#x2192; Received (48-hr SLA)</span>
-            </div>
-        </div>`;
-    }
-
-    return `
-    <div class="bg-white rounded-xl shadow p-5 mb-6">
-        <h3 class="font-bold text-gray-700 mb-1">
-            &#x1F69B; TUP &mdash; Trailer Unload Prioritization Analysis
-        </h3>
-        <p class="text-xs text-gray-400 mb-4">
-            Was this trailer flagged for priority unloading before the 48-hr SLA window closed?
-        </p>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            ${scenarioCard(
-                'TUP within 48h — DC Execution Gap',
-                S.tup_flagged_within_sla, pct(S.tup_flagged_within_sla),
-                'TUP declared in time — DC still missed SLA',
-                'border-red-500','bg-red-50','text-red-600'
-            )}
-            ${scenarioCard(
-                'TUP after 48h — Flagged Too Late',
-                S.tup_flagged_after_sla, pct(S.tup_flagged_after_sla),
-                'SLA window had already closed when TUP was declared',
-                'border-orange-400','bg-orange-50','text-orange-600'
-            )}
-            ${scenarioCard(
-                'No TUP — System / HO Gap',
-                S.tup_not_flagged, pct(S.tup_not_flagged),
-                'Trailer never flagged for priority unloading',
-                'border-gray-400','bg-gray-50','text-gray-600'
-            )}
-        </div>
-        ${timingBar()}
-    </div>`;
-}
-
-// ── Tab content builders ─────────────────────────────────────────────────────────────────
-function buildSummaryTab() {
-    const ghdItems = Object.entries(ghdBreak)
-        .map(([k,v]) => ({reason: k||'Unknown', count: v}))
-        .sort((a,b) => b.count-a.count);
-
-    return `
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-        ${statCard('Total Exceptions',   N(S.total_misses),         null,              'border-blue-600',  'text-blue-600')}
-        ${statCard('OBSL Miss Units',    N(S.total_obsl_miss_units), null,             'border-red-600',   'text-red-600')}
-        ${statCard('Putaway SLA Miss',   N(S.putaway_sla_miss_count), '&gt;8 hrs',    'border-red-500',   'text-red-500')}
-        ${statCard('Avg Over SLA',       F1(S.avg_putaway_sla_hours_over)+' hrs',    'over 8-hr deadline','border-red-400','text-red-400')}
-        ${statCard('Unload Drop Misses', N(S.unload_sla_drop_count), '&gt;48 hrs',   'border-yellow-500','text-yellow-600')}
-        ${statCard('Unload Live Misses', N(S.unload_sla_live_count), '&gt;4 hrs',    'border-orange-500','text-orange-600')}
-        ${statCard('RDC Workload Miss',  N(S.rdc_workload_count),    S.avg_rdc_workload_hours_missed ? 'Avg '+F1(S.avg_rdc_workload_hours_missed)+' hrs over' : null, 'border-purple-500','text-purple-600')}
-        ${statCard('Avg Gate&rarr;Rcv',  F1(S.avg_gate_to_receiving_hours)+' hrs',  null,               'border-blue-400','text-blue-500')}
-    </div>
-
-    <div class="bg-white rounded-xl shadow p-5 mb-6">
-        <h3 class="font-bold text-gray-700 mb-1">&#x1F4C5; Daily Trend &mdash; OBSL Miss Units <span class="text-blue-600">(bars)</span> &amp; Exception Count <span class="text-yellow-600">(line)</span></h3>
-        <p class="text-xs text-gray-400 mb-3">Hover bars and dots for exact values</p>
-        ${buildTrendSVG(trend)}
-    </div>
-
-    ${buildTUPSection()}
-
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-        <div class="bg-white rounded-xl shadow p-5">
-            <h3 class="font-bold text-gray-700 mb-1">&#x23F1; Putaway SLA &mdash; Hours Over 8-hr Deadline</h3>
-            <p class="text-xs text-gray-400 mb-4">Each bar = % of <strong>all</strong> putaway SLA misses &mdash; bars sum to 100%</p>
-            ${buildBucketBars(buckets)}
-        </div>
-        <div class="bg-white rounded-xl shadow p-5">
-            <h3 class="font-bold text-gray-700 mb-1">&#x1F69C; Unload SLA Drop &mdash; Hours Over 48-hr Deadline</h3>
-            <p class="text-xs text-gray-400 mb-4">Each bar = % of <strong>all</strong> unload SLA drop misses &mdash; bars sum to 100%</p>
-            ${buildBucketBars(dropBuckets)}
-        </div>
-    </div>
-
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-        <div class="bg-white rounded-xl shadow p-5">
-            <h3 class="font-bold text-gray-700 mb-4">&#x1F4CA; Miss Reason Breakdown</h3>
-            ${cssBar(missBreak, 'bg-blue-500')}
-        </div>
-        <div class="bg-white rounded-xl shadow p-5">
-            <h3 class="font-bold text-gray-700 mb-4">&#x1F4E6; GHD Type Distribution</h3>
-            ${cssBar(ghdItems, 'bg-yellow-400')}
-        </div>
-    </div>`;
-}
-
-// ── Group store-level records -> one row per (item_number, review_date) ───────────
-// Raw store-level records are kept in `records` for CSV export.
-// The table shows aggregated rows so DC can focus on item-level process failures.
-function groupByItemDate(recs) {
-    const map = new Map();
-    recs.forEach(r => {
-        const key = `${r.item_number}||${r.review_date}`;
-        if (!map.has(key)) {
-            map.set(key, {
-                review_date:               r.review_date,
-                item_number:               r.item_number,
-                item_description:          r.item_description,
-                obsl_miss:                 0,
-                stores_affected:           new Set(),
-                miss_reason:               r.miss_reason,
-                miss_sub_reason:           r.miss_sub_reason,
-                ghd_type:                  r.ghd_type,
-                pack_type:                 r.pack_type,
-                delivery_type:             r.delivery_type,
-                gate_in_timestamp:         null,
-                receiving_timestamp:       null,
-                putaway_timestamp:         null,
-                tup_snapshot_ts:           null,
-                gate_to_receiving_hrs:     [],
-                receiving_to_putaway_hrs:  [],
-                gate_to_tup_hrs:           [],
-                tup_to_received_hrs:       [],
-                tup_declared_within_sla:   undefined,
-                putaway_sla_miss:          false,
-                unload_sla_drop_miss:      false,
-                unload_sla_live_miss:      false,
-            });
-        }
-        const g = map.get(key);
-        g.obsl_miss += (r.obsl_miss || 0);
-        if (r.store_number) g.stores_affected.add(r.store_number);
-        if (!g.gate_in_timestamp   && r.gate_in_timestamp)   g.gate_in_timestamp   = r.gate_in_timestamp;
-        if (!g.receiving_timestamp && r.receiving_timestamp) g.receiving_timestamp = r.receiving_timestamp;
-        if (!g.putaway_timestamp   && r.putaway_timestamp)   g.putaway_timestamp   = r.putaway_timestamp;
-        if (!g.tup_snapshot_ts     && r.tup_snapshot_ts)     g.tup_snapshot_ts     = r.tup_snapshot_ts;
-        if (r.gate_to_receiving_hours   != null) g.gate_to_receiving_hrs.push(r.gate_to_receiving_hours);
-        if (r.receiving_to_putaway_hours != null) g.receiving_to_putaway_hrs.push(r.receiving_to_putaway_hours);
-        if (r.gate_to_tup_hours         != null) g.gate_to_tup_hrs.push(r.gate_to_tup_hours);
-        if (r.tup_to_received_hours     != null) g.tup_to_received_hrs.push(r.tup_to_received_hours);
-        // TUP scenario: worst-case per item (no TUP > late TUP > within SLA)
-        if (r.tup_declared_within_sla === null && g.tup_declared_within_sla !== false)
-            g.tup_declared_within_sla = null;
-        else if (r.tup_declared_within_sla === false)
-            g.tup_declared_within_sla = false;
-        else if (r.tup_declared_within_sla === true && g.tup_declared_within_sla === undefined)
-            g.tup_declared_within_sla = true;
-        if (r.putaway_sla_miss)      g.putaway_sla_miss      = true;
-        if (r.unload_sla_drop_miss)  g.unload_sla_drop_miss  = true;
-        if (r.unload_sla_live_miss)  g.unload_sla_live_miss  = true;
-    });
-    // Flatten: convert Sets to counts, arrays to averages
-    return Array.from(map.values()).map(g => ({
-        ...g,
-        stores_affected:          g.stores_affected.size,
-        gate_to_receiving_hours:  g.gate_to_receiving_hrs.length
-            ? g.gate_to_receiving_hrs.reduce((a,b)=>a+b,0)/g.gate_to_receiving_hrs.length : null,
-        receiving_to_putaway_hours: g.receiving_to_putaway_hrs.length
-            ? g.receiving_to_putaway_hrs.reduce((a,b)=>a+b,0)/g.receiving_to_putaway_hrs.length : null,
-        gate_to_tup_hours: g.gate_to_tup_hrs.length
-            ? g.gate_to_tup_hrs.reduce((a,b)=>a+b,0)/g.gate_to_tup_hrs.length : null,
-        tup_to_received_hours: g.tup_to_received_hrs.length
-            ? g.tup_to_received_hrs.reduce((a,b)=>a+b,0)/g.tup_to_received_hrs.length : null,
-        tup_declared_within_sla: g.tup_declared_within_sla === undefined ? null : g.tup_declared_within_sla,
-    }));
-}
-
-const groupedRecords = groupByItemDate(records);
-
-// ── Columns definition for table ─────────────────────────────────────────────────────
-const COLS = [
-    { key:'review_date',               label:'Review Date',     type:'str' },
-    { key:'item_number',               label:'Item #',          type:'str' },
-    { key:'item_description',          label:'Description',     type:'str' },
-    { key:'stores_affected',           label:'Stores Hit',      type:'num' },
-    { key:'obsl_miss',                 label:'Total OBSL Miss', type:'num' },
-    { key:'miss_reason',               label:'Miss Reason',     type:'str' },
-    { key:'miss_sub_reason',           label:'Sub Reason',      type:'str' },
-    { key:'ghd_type',                  label:'GHD Type',        type:'str' },
-    { key:'pack_type',                 label:'Pack Type',       type:'str' },
-    { key:'delivery_type',             label:'Del Type',        type:'str' },
-    { key:'gate_in_timestamp',         label:'Gate-In',         type:'str' },
-    { key:'receiving_timestamp',       label:'Receiving',       type:'str' },
-    { key:'putaway_timestamp',         label:'Putaway',         type:'str' },
-    { key:'gate_to_receiving_hours',   label:'Gate→Rcv (h)',  type:'num' },
-    { key:'receiving_to_putaway_hours',label:'Rcv→Put (h)',  type:'num' },
-    { key:'tup_snapshot_ts',           label:'TUP Declared',   type:'str' },
-    { key:'gate_to_tup_hours',         label:'Gate→TUP (h)', type:'num' },
-    { key:'tup_to_received_hours',     label:'TUP→Rcv (h)',  type:'num' },
-];
-
-// ── Sorting + TUP filter state ──────────────────────────────────────────────────────────
-let sortCol   = 'obsl_miss', sortDir = 'desc';
-let tupFilter = 'all'; // 'all' | 'within' | 'late' | 'none'
-
-// TUP badge helper for table cells
-function tupBadge(within) {
-    if (within === true)  return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-red-100 text-red-700">Within 48h</span>';
-    if (within === false) return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-orange-100 text-orange-700">After 48h</span>';
-    return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 text-gray-500">No TUP</span>';
-}
-
-function applyTUPFilter(rows) {
-    if (tupFilter === 'all')    return rows;
-    if (tupFilter === 'within') return rows.filter(r => r.tup_declared_within_sla === true);
-    if (tupFilter === 'late')   return rows.filter(r => r.tup_declared_within_sla === false);
-    if (tupFilter === 'none')   return rows.filter(r => r.tup_declared_within_sla === null);
-    return rows;
-}
-
-function sortedRecords() {
-    const col   = COLS.find(c => c.key === sortCol);
-    const isNum = col && col.type === 'num';
-    return applyTUPFilter([...groupedRecords]).sort((a, b) => {
-        const av = a[sortCol] ?? (isNum ? -Infinity : '');
-        const bv = b[sortCol] ?? (isNum ? -Infinity : '');
-        const cmp = isNum ? Number(av) - Number(bv)
-                          : String(av).localeCompare(String(bv));
-        return sortDir === 'asc' ? cmp : -cmp;
-    });
-}
-
-function renderTableBody() {
-    const tbody = document.getElementById('rec-tbody');
-    if (!tbody) return;
-    tbody.innerHTML = sortedRecords().map(r => `
-    <tr class="hover:bg-gray-50 border-b border-gray-100 text-sm">
-        <td class="px-3 py-2 whitespace-nowrap">${esc(r.review_date)}</td>
-        <td class="px-3 py-2 font-mono text-blue-700 font-semibold">${esc(r.item_number)}</td>
-        <td class="px-3 py-2 max-w-[180px] truncate" title="${esc(r.item_description)}">${esc(r.item_description)}</td>
-        <td class="px-3 py-2 text-center">
-            <span class="inline-block bg-gray-100 text-gray-600 text-xs font-semibold px-2 py-0.5 rounded-full">${r.stores_affected}</span>
-        </td>
-        <td class="px-3 py-2 text-right font-bold text-red-700">${N(r.obsl_miss)}</td>
-        <td class="px-3 py-2 text-xs">${esc(r.miss_reason ?? '')}</td>
-        <td class="px-3 py-2 text-xs">${esc(r.miss_sub_reason ?? '')}</td>
-        <td class="px-3 py-2">${ghdBadge(r.ghd_type)}</td>
-        <td class="px-3 py-2 text-xs">${esc(r.pack_type ?? '\u2014')}</td>
-        <td class="px-3 py-2 text-xs">${esc(r.delivery_type ?? '\u2014')}</td>
-        <td class="px-3 py-2 whitespace-nowrap text-xs text-gray-500">${esc(r.gate_in_timestamp ?? '\u2014')}</td>
-        <td class="px-3 py-2 whitespace-nowrap text-xs text-gray-500">${esc(r.receiving_timestamp ?? '\u2014')}</td>
-        <td class="px-3 py-2 whitespace-nowrap text-xs text-gray-500">${esc(r.putaway_timestamp ?? '\u2014')}</td>
-        <td class="px-3 py-2 text-right text-xs">${F1(r.gate_to_receiving_hours)}</td>
-        <td class="px-3 py-2 text-right text-xs">${F1(r.receiving_to_putaway_hours)}</td>
-        <td class="px-3 py-2 whitespace-nowrap text-xs">${esc(r.tup_snapshot_ts ?? '\u2014')}</td>
-        <td class="px-3 py-2 text-right text-xs ${r.gate_to_tup_hours != null && r.gate_to_tup_hours > 48 ? 'text-orange-600 font-semibold' : ''}">${F1(r.gate_to_tup_hours)}</td>
-        <td class="px-3 py-2 text-right text-xs ${r.tup_to_received_hours != null && r.tup_to_received_hours > 48 ? 'text-red-600 font-semibold' : ''}">${F1(r.tup_to_received_hours)}</td>
-    </tr>`).join('');
-    updateSortIndicators();
-}
-
-function updateSortIndicators() {
-    document.querySelectorAll('[data-sort-col]').forEach(th => {
-        const arrow = th.querySelector('.sort-arrow');
-        if (!arrow) return;
-        if (th.dataset.sortCol === sortCol) {
-            arrow.textContent = sortDir === 'asc' ? ' \u25B2' : ' \u25BC';
-            arrow.style.opacity = '1';
-        } else {
-            arrow.textContent = ' \u25B2';
-            arrow.style.opacity = '0.25';
-        }
-    });
-}
-
-function handleSort(colKey) {
-    if (sortCol === colKey) {
-        sortDir = sortDir === 'asc' ? 'desc' : 'asc';
-    } else {
-        sortCol = colKey;
-        sortDir = COLS.find(c => c.key === colKey)?.type === 'num' ? 'desc' : 'asc';
-    }
-    renderTableBody();
-}
-
-// ── CSV Export ─────────────────────────────────────────────────────────────────────
-function exportCSV() {
-    const allKeys = [
-        'review_date','week_start_date','item_number','item_description',
-        'store_number','pack_type','ghd_type','delivery_type',
-        'obsl_miss','miss_reason','miss_sub_reason',
-        'gate_in_timestamp','receiving_timestamp','putaway_timestamp',
-        'gate_to_receiving_hours','receiving_to_putaway_hours',
-        'putaway_sla_hours_over','unload_sla_drop_miss',
-        'unload_sla_live_miss','putaway_sla_miss',
-    ];
-    const header = allKeys.join(',');
-    const rows   = records.map(r =>
-        allKeys.map(k => {
-            const v = r[k];
-            if (v == null) return '';
-            const s = String(v);
-            return s.includes(',') || s.includes('"') || s.includes('\n')
-                ? '"' + s.replace(/"/g,'""') + '"' : s;
-        }).join(',')
-    );
-    const csv  = [header, ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url  = URL.createObjectURL(blob);
-    const a    = document.createElement('a');
-    // Auto-name from date range
-    const dates   = records.map(r => r.review_date).filter(Boolean).sort();
-    const from    = dates[0]  || 'start';
-    const to      = dates[dates.length-1] || 'end';
-    const subTag  = (records[0]?.miss_sub_reason || 'ALL').replace(/\s+/g,'_');
-    a.download = `RDC_6070_FillRate_${subTag}_${from}_${to}.csv`;
-    a.href = url;
-    a.click();
-    URL.revokeObjectURL(url);
-}
-
-function buildRecordsTab() {
-    const thCls = 'px-3 py-3 text-left text-xs font-bold text-gray-500 uppercase cursor-pointer select-none hover:bg-gray-100';
-    const headers = COLS.map(c =>
-        `<th class="${thCls}" data-sort-col="${c.key}">${c.label}<span class="sort-arrow text-gray-400"> &#x25B2;</span></th>`
-    ).join('');
-
-    return `
-    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div>
-            <p class="text-sm text-gray-700 font-semibold">
-                ${groupedRecords.length.toLocaleString()} item events
-                <span class="text-gray-400 font-normal">(${records.length.toLocaleString()} store-level records &mdash; exported in full CSV)</span>
-            </p>
-            <p class="text-xs text-gray-400">Each row = one item on one review date &mdash; sorted by Total OBSL Miss &#x2193;</p>
-        </div>
-        <button onclick="exportCSV()"
-            class="bg-green-600 hover:bg-green-700 text-white text-sm font-bold px-4 py-2 rounded-lg flex items-center gap-2 transition-colors">
-            &#x2B07; Export Full Dataset CSV
-        </button>
-    </div>
-
-    <div class="flex flex-wrap gap-2 mb-4 items-center">
-        <span class="text-xs font-bold text-gray-500 uppercase tracking-wide mr-1">&#x1F69B; TUP Filter:</span>
-        <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors"
-            data-tup="all">All Trailers</button>
-        <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors"
-            data-tup="within">TUP within 48h — DC Gap</button>
-        <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors"
-            data-tup="late">TUP after 48h — Too Late</button>
-        <button class="tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors"
-            data-tup="none">No TUP — HO Gap</button>
-    </div>
-    <div class="bg-white rounded-xl shadow overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="min-w-full">
-                <thead class="bg-gray-50 sticky top-0">
-                    <tr>${headers}</tr>
-                </thead>
-                <tbody id="rec-tbody"></tbody>
-            </table>
-        </div>
-    </div>`;
-}
-
-// ── Assemble full dashboard ────────────────────────────────────────────────────────────
+// ── Assemble full dashboard ─────────────────────────────────────────────────────────────────
 const tabBtnCls  = 'tab-btn px-6 py-2.5 font-semibold text-sm rounded-t-lg border-b-2 transition-colors';
 const tabActive  = 'bg-white text-blue-600 border-blue-600';
-const tabInactive= 'bg-gray-100 text-gray-500 border-transparent hover:text-gray-700';
+const tabInactive = 'bg-gray-100 text-gray-500 border-transparent hover:text-gray-700';
 
 const html = `
-<div class="flex gap-1 mb-0">
-    <button class="${tabBtnCls} ${tabActive}" data-tab="summary">&#x1F4CA; Summary</button>
-    <button class="${tabBtnCls} ${tabInactive}" data-tab="records">&#x1F4DD; Records (${groupedRecords.length.toLocaleString()} items)</button>
-</div>
-<div class="bg-white border-t-2 border-blue-600 rounded-b-xl rounded-tr-xl shadow p-6">
-    <div id="tab-summary">${buildSummaryTab()}</div>
-    <div id="tab-records" class="hidden">${buildRecordsTab()}</div>
+<div class="flex gap-5 items-start">
+    <!-- Main tabs -->
+    <div class="flex-1 min-w-0">
+        <div class="flex gap-1 mb-0">
+            <button class="${tabBtnCls} ${tabActive}"   data-tab="summary">&#x1F4CA; Summary</button>
+            <button class="${tabBtnCls} ${tabInactive}" data-tab="records">&#x1F4DD; Records (${groupedRecords.length.toLocaleString()} items)</button>
+        </div>
+        <div class="bg-white border-t-2 border-blue-600 rounded-b-xl rounded-tr-xl shadow p-6">
+            <div id="tab-summary">${buildSummaryTab()}</div>
+            <div id="tab-records" class="hidden">${buildRecordsTab()}</div>
+        </div>
+    </div>
+    <!-- Wolfpack sidebar -->
+    ${buildSidebar()}
 </div>`;
 
-const target = document.getElementById('dashboard-content');
-if (target) target.innerHTML = html;
+document.getElementById('dashboard-content').innerHTML = html;
 
-// ── Wire up interactions after DOM is set ─────────────────────────────────────────────
-// Tab switching
+// ── Wire up interactions ────────────────────────────────────────────────────────────────
 document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         const tab = btn.dataset.tab;
@@ -590,34 +93,27 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     });
 });
 
-// Column sort click
 document.querySelectorAll('[data-sort-col]').forEach(th => {
     th.addEventListener('click', () => handleSort(th.dataset.sortCol));
 });
 
-// TUP filter buttons
 function updateTUPButtons() {
     document.querySelectorAll('.tup-filter-btn').forEach(btn => {
         const active = btn.dataset.tup === tupFilter;
         const styles = {
-            'all':    active ? 'bg-blue-600  text-white border-blue-600'    : 'bg-white text-blue-600  border-blue-300  hover:border-blue-500',
-            'within': active ? 'bg-red-500   text-white border-red-500'     : 'bg-white text-red-500   border-red-300   hover:border-red-500',
-            'late':   active ? 'bg-orange-500 text-white border-orange-500' : 'bg-white text-orange-500 border-orange-300 hover:border-orange-500',
-            'none':   active ? 'bg-gray-500  text-white border-gray-500'    : 'bg-white text-gray-500  border-gray-300  hover:border-gray-500',
+            'all':    active ? 'bg-blue-600   text-white  border-blue-600'    : 'bg-white text-blue-600   border-blue-300   hover:border-blue-500',
+            'within': active ? 'bg-red-500    text-white  border-red-500'     : 'bg-white text-red-500    border-red-300    hover:border-red-500',
+            'late':   active ? 'bg-orange-500 text-white  border-orange-500'  : 'bg-white text-orange-500 border-orange-300  hover:border-orange-500',
+            'none':   active ? 'bg-gray-500   text-white  border-gray-500'    : 'bg-white text-gray-500   border-gray-300   hover:border-gray-500',
         };
         btn.className = `tup-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition-colors ${styles[btn.dataset.tup] || ''}`;
     });
 }
 document.querySelectorAll('.tup-filter-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-        tupFilter = btn.dataset.tup;
-        updateTUPButtons();
-        renderTableBody();
-    });
+    btn.addEventListener('click', () => { tupFilter = btn.dataset.tup; updateTUPButtons(); renderTableBody(); });
 });
 updateTUPButtons();
 
-// Expose exportCSV globally so the button onclick can reach it
 window.exportCSV = exportCSV;
 
 })();
