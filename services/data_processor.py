@@ -138,9 +138,15 @@ class DataProcessor:
 
     def _build_unload_drop_sla_buckets(
         self,
-        records: List[FillRateRecord]
+        records: List[FillRateRecord],
+        channel: str = None,          # None=all, 'ASSEMBLY', 'STAPLE'
     ) -> List["PutawaySLABucket"]:
-        """Bucket Unload SLA Drop misses by hours over the 48-hr deadline."""
+        """Bucket Unload SLA Drop misses by hours over channel deadline.
+
+        Assembly: hours over 72h (TUP Snapshot -> Receiving)
+        Staple:   hours over 48h (Gate In -> Receiving)
+        channel=None aggregates both.
+        """
         buckets = [
             {"label": lbl, "hours_min": lo, "hours_max": hi,
              "count": 0, "obsl_miss_units": 0}
@@ -148,6 +154,8 @@ class DataProcessor:
         ]
         for r in records:
             if not r.unload_sla_drop_miss or r.unload_drop_hours_over is None:
+                continue
+            if channel and (r.channel or '').upper() != channel.upper():
                 continue
             hrs = r.unload_drop_hours_over
             for b in buckets:
@@ -201,7 +209,9 @@ class DataProcessor:
         miss_breakdown  = self.sla_calculator.get_miss_reason_breakdown(records)
         daily_trend     = self._build_daily_trend(records)
         putaway_buckets = self._build_putaway_sla_buckets(records)
-        unload_buckets  = self._build_unload_drop_sla_buckets(records)
+        unload_buckets          = self._build_unload_drop_sla_buckets(records)
+        unload_assembly_buckets = self._build_unload_drop_sla_buckets(records, channel='ASSEMBLY')
+        unload_staple_buckets   = self._build_unload_drop_sla_buckets(records, channel='STAPLE')
 
         ghd_breakdown: dict = {}
         for record in records:
@@ -216,6 +226,8 @@ class DataProcessor:
             daily_trend=daily_trend,
             putaway_sla_buckets=putaway_buckets,
             unload_drop_sla_buckets=unload_buckets,
+            unload_drop_assembly_buckets=unload_assembly_buckets,
+            unload_drop_staple_buckets=unload_staple_buckets,
         )
     
     def process_df_to_dashboard(

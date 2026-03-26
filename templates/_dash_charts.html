@@ -220,9 +220,27 @@ function buildSummaryTab() {
             ${buildBucketBars(buckets)}
         </div>
         <div class="bg-white rounded-xl shadow p-5">
-            <h3 class="font-bold text-gray-700 mb-1">&#x1F69C; Unload SLA Drop &mdash; Hours Over Deadline</h3>
+            <h3 class="font-bold text-gray-700 mb-1">&#x1F69C; Unload SLA Drop &mdash; Hours Over Deadline (All Channels)</h3>
             <p class="text-xs text-gray-400 mb-4">Assembly: &gt;72h from TUP Snapshot &bull; Staple: &gt;48h from Gate-In</p>
             ${buildBucketBars(dropBuckets)}
+        </div>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        <div class="bg-white rounded-xl shadow p-5" style="border-top:3px solid #7c3aed">
+            <h3 class="font-bold text-gray-700 mb-1">
+                <span style="color:#7c3aed">&#x25CF;</span>
+                Assembly Unload SLA Drop &mdash; Hours Over 72h TUP Deadline
+            </h3>
+            <p class="text-xs text-gray-400 mb-4">Clock: TUP Snapshot &rarr; Receiving &bull; Each bar = % of Assembly drop misses</p>
+            ${buildBucketBars(assemblyDropBuckets)}
+        </div>
+        <div class="bg-white rounded-xl shadow p-5" style="border-top:3px solid #0d9488">
+            <h3 class="font-bold text-gray-700 mb-1">
+                <span style="color:#0d9488">&#x25CF;</span>
+                Staple Unload SLA Drop &mdash; Hours Over 48h Gate-In Deadline
+            </h3>
+            <p class="text-xs text-gray-400 mb-4">Clock: Gate-In &rarr; Receiving &bull; Each bar = % of Staple drop misses</p>
+            ${buildBucketBars(stapleDropBuckets)}
         </div>
     </div>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">

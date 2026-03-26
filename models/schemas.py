@@ -134,4 +134,6 @@ class DashboardResponse(BaseModel):
     ghd_type_breakdown: dict
     daily_trend: List[DailyTrendPoint] = []
     putaway_sla_buckets: List[PutawaySLABucket] = []
-    unload_drop_sla_buckets: List[PutawaySLABucket] = []  # reuse same bucket shape
+    unload_drop_sla_buckets: List[PutawaySLABucket] = []       # combined (both channels)
+    unload_drop_assembly_buckets: List[PutawaySLABucket] = []  # Assembly only (72h TUP)
+    unload_drop_staple_buckets: List[PutawaySLABucket] = []    # Staple only  (48h Gate-In)

@@ -13,8 +13,10 @@ const D           = {{ data | tojson }};
 const S           = D.summary;
 const records     = D.records              || [];
 const trend       = D.daily_trend          || [];
-const buckets     = D.putaway_sla_buckets  || [];
-const dropBuckets = D.unload_drop_sla_buckets || [];
+const buckets        = D.putaway_sla_buckets          || [];
+const dropBuckets    = D.unload_drop_sla_buckets       || [];
+const assemblyDropBuckets = D.unload_drop_assembly_buckets || [];
+const stapleDropBuckets   = D.unload_drop_staple_buckets   || [];
 const missBreak   = D.miss_reason_breakdown   || [];
 const ghdBreak    = D.ghd_type_breakdown      || {};
 
