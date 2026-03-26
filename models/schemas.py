@@ -35,14 +35,20 @@ class FillRateRecord(BaseModel):
     gate_in_timestamp: Optional[str]
     putaway_timestamp: Optional[str]
 
+    # Channel determines Unload SLA Drop threshold:
+    #   ASSEMBLY → 72 hours gate-in → receiving
+    #   STAPLE   → 48 hours gate-in → receiving
+    channel: Optional[str] = None
+    unload_sla_drop_threshold: int = 48  # hours; 72 for Assembly, 48 for Staple
+
     # Calculated fields
     gate_to_receiving_hours: Optional[float] = None
     receiving_to_putaway_hours: Optional[float] = None
-    unload_sla_drop_miss: bool = False      # >48hrs gate-in → receiving
+    unload_sla_drop_miss: bool = False      # >threshold hrs gate-in → receiving (channel-aware)
     unload_sla_live_miss: bool = False      # >4hrs  gate-in → receiving
     putaway_sla_miss: bool = False          # >8hrs  receiving → putaway
     putaway_sla_hours_over: Optional[float] = None
-    unload_drop_hours_over: Optional[float] = None  # hrs past the 48-hr gate-in→rcv SLA
+    unload_drop_hours_over: Optional[float] = None  # hrs past the channel-specific SLA threshold
 
     # TUP (Trailer Unload Prioritization) fields
     tup_snapshot_ts: Optional[str] = None          # raw timestamp when TUP was declared
@@ -58,8 +64,10 @@ class SLASummary(BaseModel):
     total_misses: int           # Count of exception rows (alias kept for compatibility)
     total_obsl_miss_units: int  # Sum of OBSL Miss column (units missed, not records)
     
-    # Unload SLA
+    # Unload SLA — broken down by channel (Assembly=72h / Staple=48h)
     unload_sla_drop_count: int
+    unload_sla_assembly_count: int = 0   # ASSEMBLY items (72-hr SLA)
+    unload_sla_staple_count: int = 0     # STAPLE   items (48-hr SLA)
     unload_sla_live_count: int
     avg_gate_to_receiving_hours: Optional[float]
     

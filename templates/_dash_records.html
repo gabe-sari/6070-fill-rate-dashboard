@@ -10,6 +10,8 @@ function groupByItemDate(recs) {
                 stores_affected: new Set(),
                 miss_reason: r.miss_reason, miss_sub_reason: r.miss_sub_reason,
                 ghd_type: r.ghd_type, pack_type: r.pack_type,
+                channel: r.channel,
+                unload_sla_drop_threshold: r.unload_sla_drop_threshold || 48,
                 delivery_type: r.delivery_type,
                 gate_in_timestamp: null, receiving_timestamp: null,
                 putaway_timestamp: null, tup_snapshot_ts: null,
@@ -65,7 +67,8 @@ const COLS = [
     { key:'miss_reason',                label:'Miss Reason',    type:'str' },
     { key:'miss_sub_reason',            label:'Sub Reason',     type:'str' },
     { key:'ghd_type',                   label:'GHD Type',       type:'str' },
-    { key:'pack_type',                  label:'Pack Type',      type:'str' },
+    { key:'channel',                     label:'Channel',        type:'str' },
+    { key:'pack_type',                   label:'Pack Type',      type:'str' },
     { key:'delivery_type',              label:'Del Type',       type:'str' },
     { key:'gate_in_timestamp',          label:'Gate-In',        type:'str' },
     { key:'receiving_timestamp',        label:'Receiving',      type:'str' },
@@ -133,6 +136,7 @@ function renderTableBody() {
         <td class="px-3 py-2 text-xs">${esc(r.miss_reason ?? '')}</td>
         <td class="px-3 py-2 text-xs">${esc(r.miss_sub_reason ?? '')}</td>
         <td class="px-3 py-2">${ghdBadge(r.ghd_type)}</td>
+        <td class="px-3 py-2">${channelBadge(r.channel)}</td>
         <td class="px-3 py-2 text-xs">${esc(r.pack_type ?? '\u2014')}</td>
         <td class="px-3 py-2 text-xs">${esc(r.delivery_type ?? '\u2014')}</td>
         <td class="px-3 py-2 whitespace-nowrap text-xs text-gray-500">${esc(r.gate_in_timestamp ?? '\u2014')}</td>
@@ -175,12 +179,12 @@ function handleSort(colKey) {
 function exportCSV() {
     const allKeys = [
         'review_date','week_start_date','item_number','item_description',
-        'store_number','pack_type','ghd_type','delivery_type',
+        'store_number','pack_type','ghd_type','channel','delivery_type',
         'obsl_miss','miss_reason','miss_sub_reason',
         'gate_in_timestamp','receiving_timestamp','putaway_timestamp',
         'gate_to_receiving_hours','receiving_to_putaway_hours',
-        'putaway_sla_hours_over','unload_sla_drop_miss',
-        'unload_sla_live_miss','putaway_sla_miss',
+        'putaway_sla_hours_over','unload_sla_drop_threshold',
+        'unload_sla_drop_miss','unload_sla_live_miss','putaway_sla_miss',
     ];
     const header = allKeys.join(',');
     const rows   = records.map(r =>

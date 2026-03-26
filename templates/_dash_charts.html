@@ -89,9 +89,10 @@ function badge(text, cls) {
 }
 function slaFlags(r) {
     const f = [];
-    if (r.unload_sla_drop_miss) f.push(badge('DROP>48h', 'bg-yellow-100 text-yellow-800'));
-    if (r.unload_sla_live_miss) f.push(badge('LIVE>4h',  'bg-orange-100 text-orange-800'));
-    if (r.putaway_sla_miss)     f.push(badge('PUTAWAY>8h','bg-red-100 text-red-700'));
+    const dropThresh = r.unload_sla_drop_threshold || 48;
+    if (r.unload_sla_drop_miss) f.push(badge(`DROP&gt;${dropThresh}h`, 'bg-yellow-100 text-yellow-800'));
+    if (r.unload_sla_live_miss) f.push(badge('LIVE&gt;4h',  'bg-orange-100 text-orange-800'));
+    if (r.putaway_sla_miss)     f.push(badge('PUTAWAY&gt;8h','bg-red-100 text-red-700'));
     return f.join('') || '<span class="text-gray-300">\u2014</span>';
 }
 function ghdBadge(g) {
@@ -100,6 +101,17 @@ function ghdBadge(g) {
               : g==='CONVEYABLE' ? 'bg-blue-100 text-blue-700'
               : 'bg-gray-100 text-gray-600';
     return badge(g, cls);
+}
+function channelBadge(ch) {
+    if (!ch) return '<span class="text-gray-400">\u2014</span>';
+    const upper = ch.toUpperCase();
+    const cls   = upper === 'ASSEMBLY' ? 'bg-purple-100 text-purple-700'
+                : upper === 'STAPLE'   ? 'bg-teal-100 text-teal-700'
+                : 'bg-gray-100 text-gray-600';
+    const label = upper === 'ASSEMBLY' ? 'Assembly 72h'
+                : upper === 'STAPLE'   ? 'Staple 48h'
+                : ch;
+    return badge(label, cls);
 }
 
 // ── TUP Analysis Section ──────────────────────────────────────────────────────────
@@ -176,7 +188,10 @@ function buildSummaryTab() {
         ${statCard('OBSL Miss Units',    N(S.total_obsl_miss_units),  null,                           'border-red-600','text-red-600')}
         ${statCard('Putaway SLA Miss',   N(S.putaway_sla_miss_count), '&gt;8 hrs',                   'border-red-500','text-red-500')}
         ${statCard('Avg Over SLA',       F1(S.avg_putaway_sla_hours_over)+' hrs', 'over 8-hr deadline','border-red-400','text-red-400')}
-        ${statCard('Unload Drop Misses', N(S.unload_sla_drop_count),  '&gt;48 hrs',                  'border-yellow-500','text-yellow-600')}
+        ${statCard('Unload Drop Misses',
+            N(S.unload_sla_drop_count),
+            `Assembly (72h): ${N(S.unload_sla_assembly_count)} &nbsp;|&nbsp; Staple (48h): ${N(S.unload_sla_staple_count)}`,
+            'border-yellow-500','text-yellow-600')}
         ${statCard('Unload Live Misses', N(S.unload_sla_live_count),  '&gt;4 hrs',                   'border-orange-500','text-orange-600')}
         ${statCard('RDC Workload Miss',  N(S.rdc_workload_count),
             S.avg_rdc_workload_hours_missed ? 'Avg '+F1(S.avg_rdc_workload_hours_missed)+' hrs over' : null,

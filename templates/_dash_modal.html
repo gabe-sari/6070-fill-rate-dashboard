@@ -108,6 +108,11 @@ function buildModalBody(recs) {
     <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid #e5e7eb">
         ${metaChip('Miss Reason',  first.miss_reason, '#eff6ff', '#1d4ed8')}
         ${metaChip('Sub Reason',   first.miss_sub_reason, '#fef9c3', '#92400e')}
+        ${metaChip('Channel',      first.channel
+            ? first.channel + (first.channel.toUpperCase() === 'ASSEMBLY' ? ' (72h SLA)' : ' (48h SLA)')
+            : null,
+            first.channel && first.channel.toUpperCase() === 'ASSEMBLY' ? '#f3e8ff' : '#ccfbf1',
+            first.channel && first.channel.toUpperCase() === 'ASSEMBLY' ? '#7e22ce' : '#0f766e')}
         ${metaChip('GHD Type',     first.ghd_type, '#fef3c7', '#b45309')}
         ${metaChip('Pack Type',    first.pack_type)}
         ${metaChip('Delivery Type',first.delivery_type)}
@@ -142,15 +147,21 @@ function buildModalBody(recs) {
             </div>
          </div>`;
 
-    const dropG2R = avg(dropMisses.map(r => r.gate_to_receiving_hours).filter(v=>v!=null));
-    const putOver = avg(putMisses.map(r => r.putaway_sla_hours_over).filter(v=>v!=null));
+    const dropG2R   = avg(dropMisses.map(r => r.gate_to_receiving_hours).filter(v=>v!=null));
+    const putOver   = avg(putMisses.map(r => r.putaway_sla_hours_over).filter(v=>v!=null));
+    // Channel-aware label: may be mix of Assembly+Staple so show both if present
+    const hasAssembly = dropMisses.some(r => (r.channel||'').toUpperCase() === 'ASSEMBLY');
+    const hasStaple   = dropMisses.some(r => (r.channel||'').toUpperCase() === 'STAPLE');
+    const dropLabel   = hasAssembly && hasStaple ? 'Unload SLA Drop misses (Assembly >72h / Staple >48h gate\u2192rcv)'
+                      : hasAssembly              ? 'Unload SLA Drop misses — Assembly (>72h gate\u2192rcv)'
+                      :                            'Unload SLA Drop misses — Staple (>48h gate\u2192rcv)';
 
     const sla = `
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px">
-        ${slaFlag('Unload SLA Drop misses (>48h gate→rcv)', dropMisses.length,
-            dropG2R != null ? `Avg gate→rcv: ${F1(dropG2R)}h` : '')}
-        ${slaFlag('Unload SLA Live misses (>4h gate→rcv)',  liveMisses.length)}
-        ${slaFlag('Putaway SLA misses (>8h rcv→put)',       putMisses.length,
+        ${slaFlag(dropLabel, dropMisses.length,
+            dropG2R != null ? `Avg gate\u2192rcv: ${F1(dropG2R)}h` : '')}
+        ${slaFlag('Unload SLA Live misses (>4h gate\u2192rcv)',  liveMisses.length)}
+        ${slaFlag('Putaway SLA misses (>8h rcv\u2192put)',       putMisses.length,
             putOver != null ? `Avg ${F1(putOver)}h over the 8-hr deadline` : '')}
     </div>`;
 
@@ -166,10 +177,11 @@ function buildModalBody(recs) {
 
     const flagCell = r => {
         const f = [];
-        if (r.unload_sla_drop_miss) f.push('<span style="background:#fef9c3;color:#92400e;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">DROP&gt;48h</span>');
+        const dropH = r.unload_sla_drop_threshold || 48;
+        if (r.unload_sla_drop_miss) f.push(`<span style="background:#fef9c3;color:#92400e;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">DROP&gt;${dropH}h</span>`);
         if (r.unload_sla_live_miss) f.push('<span style="background:#ffedd5;color:#c2410c;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">LIVE&gt;4h</span>');
         if (r.putaway_sla_miss)     f.push('<span style="background:#fee2e2;color:#b91c1c;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">PUT&gt;8h</span>');
-        return f.join(' ') || '<span style="color:#d1d5db">—</span>';
+        return f.join(' ') || '<span style="color:#d1d5db">\u2014</span>';
     };
 
     const rows = sorted.map(r => `

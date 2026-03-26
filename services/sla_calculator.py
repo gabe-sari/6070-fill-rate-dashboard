@@ -12,9 +12,11 @@ class SLACalculator:
     """Calculate SLA metrics for fill rate data."""
     
     # SLA thresholds in hours
-    UNLOAD_SLA_DROP_HOURS = 48
-    UNLOAD_SLA_LIVE_HOURS = 4
-    PUTAWAY_SLA_HOURS = 8
+    UNLOAD_SLA_ASSEMBLY_HOURS = 72   # Assembly items: 72-hr gate-in → receiving SLA
+    UNLOAD_SLA_STAPLE_HOURS   = 48   # Staple items:   48-hr gate-in → receiving SLA
+    UNLOAD_SLA_DROP_HOURS     = 48   # legacy alias (Staple default)
+    UNLOAD_SLA_LIVE_HOURS     = 4
+    PUTAWAY_SLA_HOURS         = 8
     
     @staticmethod
     def parse_timestamp(ts: Optional[str]) -> Optional[datetime]:
@@ -106,12 +108,20 @@ class SLACalculator:
         gate_to_tup_hours     = self.calculate_hours_diff(gate_in, tup_ts) if tup_ts else None
         tup_to_received_hours = self.calculate_hours_diff(tup_ts, receiving) if tup_ts else None
 
-        # Was TUP declared before the 48-hr SLA window closed?
-        # None = no TUP at all, True = within 48h, False = after 48h (too late)
+        # --- Channel (Assembly=72h SLA / Staple=48h SLA) ---
+        channel = (clean_value(row.get("Channel")) or "").upper().strip()
+        unload_sla_hours = (
+            self.UNLOAD_SLA_ASSEMBLY_HOURS
+            if channel == "ASSEMBLY"
+            else self.UNLOAD_SLA_STAPLE_HOURS
+        )
+
+        # Was TUP declared before the channel-specific SLA window closed?
+        # None = no TUP at all, True = within window, False = after window (too late)
         if tup_ts is None:
             tup_declared_within_sla = None
         elif gate_to_tup_hours is not None:
-            tup_declared_within_sla = gate_to_tup_hours <= self.UNLOAD_SLA_DROP_HOURS
+            tup_declared_within_sla = gate_to_tup_hours <= unload_sla_hours
         else:
             tup_declared_within_sla = None
 
@@ -129,13 +139,15 @@ class SLACalculator:
             over = receiving_to_putaway_hours - self.PUTAWAY_SLA_HOURS
             putaway_sla_hours_over = over if over > 0 else None
 
-        # Hours over the 48-hr Unload SLA Drop (gate-in → receiving)
+        # Hours over the channel-specific Unload SLA Drop (gate-in → receiving)
         unload_drop_hours_over = None
         if unload_sla_drop_miss and gate_to_receiving_hours is not None:
-            over = gate_to_receiving_hours - self.UNLOAD_SLA_DROP_HOURS
+            over = gate_to_receiving_hours - unload_sla_hours
             unload_drop_hours_over = over if over > 0 else None
 
         delivery_type = clean_value(row.get("Delivery Type Code"))
+        # Normalise channel to title-case for display (ASSEMBLY -> Assembly)
+        channel_display = channel.title() if channel else None
 
         return FillRateRecord(
             review_date=str(row.get("Review Date", "")),
@@ -149,6 +161,8 @@ class SLACalculator:
             pack_type=clean_value(row.get("Pack Type")),
             week_start_date=clean_value(row.get("Week Start Date")),
             delivery_type=delivery_type,
+            channel=channel_display,
+            unload_sla_drop_threshold=unload_sla_hours,
             receiving_timestamp=clean_value(row.get("Receiving Timestamp")),
             gate_in_timestamp=clean_value(row.get("Del Gate In Timestamp")),
             putaway_timestamp=clean_value(row.get("Putaway Timestamp")),
@@ -180,7 +194,8 @@ class SLACalculator:
         if not records:
             return SLASummary(
                 total_records=0, total_misses=0, total_obsl_miss_units=0,
-                unload_sla_drop_count=0, unload_sla_live_count=0,
+                unload_sla_drop_count=0, unload_sla_assembly_count=0,
+                unload_sla_staple_count=0, unload_sla_live_count=0,
                 avg_gate_to_receiving_hours=None,
                 putaway_sla_miss_count=0, avg_putaway_sla_hours_over=None,
                 avg_receiving_to_putaway_hours=None,
@@ -196,8 +211,18 @@ class SLACalculator:
         total_misses = total_records  # Each row IS a miss exception record
         
         # Count SLA misses
-        unload_sla_drop_count = sum(1 for r in records if r.unload_sla_drop_miss)
-        unload_sla_live_count = sum(1 for r in records if r.unload_sla_live_miss)
+        unload_sla_drop_count  = sum(1 for r in records if r.unload_sla_drop_miss)
+        unload_sla_assembly_count = sum(
+            1 for r in records
+            if r.unload_sla_drop_miss
+            and (r.channel or '').upper() == 'ASSEMBLY'
+        )
+        unload_sla_staple_count = sum(
+            1 for r in records
+            if r.unload_sla_drop_miss
+            and (r.channel or '').upper() == 'STAPLE'
+        )
+        unload_sla_live_count  = sum(1 for r in records if r.unload_sla_live_miss)
         putaway_sla_miss_count = sum(1 for r in records if r.putaway_sla_miss)
         
         # Calculate averages
@@ -290,6 +315,8 @@ class SLACalculator:
             total_misses=total_misses,
             total_obsl_miss_units=total_obsl_miss_units,
             unload_sla_drop_count=unload_sla_drop_count,
+            unload_sla_assembly_count=unload_sla_assembly_count,
+            unload_sla_staple_count=unload_sla_staple_count,
             unload_sla_live_count=unload_sla_live_count,
             avg_gate_to_receiving_hours=avg_gate_to_receiving,
             putaway_sla_miss_count=putaway_sla_miss_count,
