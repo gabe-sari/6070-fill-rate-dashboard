@@ -103,7 +103,7 @@ const chanSel = document.getElementById('channel-select');
 if (chanSel) {
     chanSel.addEventListener('change', () => {
         channelFilter = chanSel.value;
-        renderTableBody();
+        resetAndRender();
     });
 }
 
@@ -112,7 +112,7 @@ const subSel = document.getElementById('sub-reason-select');
 if (subSel) {
     subSel.addEventListener('change', () => {
         subReasonFilter = subSel.value;
-        renderTableBody();
+        resetAndRender();
     });
 }
 
@@ -129,7 +129,7 @@ function updateTUPButtons() {
     });
 }
 document.querySelectorAll('.tup-filter-btn').forEach(btn => {
-    btn.addEventListener('click', () => { tupFilter = btn.dataset.tup; updateTUPButtons(); renderTableBody(); });
+    btn.addEventListener('click', () => { tupFilter = btn.dataset.tup; updateTUPButtons(); resetAndRender(); });
 });
 updateTUPButtons();
 

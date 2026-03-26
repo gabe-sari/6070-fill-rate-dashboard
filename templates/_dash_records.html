@@ -81,7 +81,9 @@ const COLS = [
 ];
 
 // ── Sort + filter state ─────────────────────────────────────────────────────────────
-let sortCol = 'obsl_miss', sortDir = 'desc';
+const PAGE_SIZE = 25;
+let currentPage     = 1;
+let sortCol         = 'obsl_miss', sortDir = 'desc';
 let tupFilter       = 'all'; // 'all' | 'within' | 'late' | 'none'
 let channelFilter   = 'all'; // 'all' | 'Assembly' | 'Staple'
 let subReasonFilter = 'all'; // 'all' | any miss_sub_reason value
@@ -124,7 +126,13 @@ function sortedRecords() {
 function renderTableBody() {
     const tbody = document.getElementById('rec-tbody');
     if (!tbody) return;
-    tbody.innerHTML = sortedRecords().map(r => `
+    const all   = sortedRecords();
+    const total = all.length;
+    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    if (currentPage > pages) currentPage = pages;
+    const start = (currentPage - 1) * PAGE_SIZE;
+    const page  = all.slice(start, start + PAGE_SIZE);
+    tbody.innerHTML = page.map(r => `
     <tr class="hover:bg-gray-50 border-b border-gray-100 text-sm">
         <td class="px-3 py-2 whitespace-nowrap">${esc(r.review_date)}</td>
         <td class="px-3 py-2">
@@ -161,7 +169,76 @@ function renderTableBody() {
         <td class="px-3 py-2 text-right text-xs ${r.tup_to_received_hours != null && r.tup_to_received_hours > 48 ? 'text-red-600 font-semibold' : ''}">${F1(r.tup_to_received_hours)}</td>
     </tr>`).join('');
     updateSortIndicators();
+    renderPagination(total, pages, start);
 }
+
+// ── Pagination ─────────────────────────────────────────────────────────────
+function renderPagination(total, pages, start) {
+    const el = document.getElementById('rec-pagination');
+    if (!el) return;
+    if (total === 0) { el.innerHTML = ''; return; }
+
+    const end     = Math.min(start + PAGE_SIZE, total);
+    const btnBase = 'inline-flex items-center justify-center min-w-[36px] h-9 px-3 rounded-lg text-sm font-semibold transition-colors';
+    const active  = `${btnBase} bg-blue-600 text-white`;
+    const normal  = `${btnBase} bg-white border border-gray-300 text-gray-600 hover:border-blue-400 hover:text-blue-600`;
+    const disabled= `${btnBase} bg-gray-50 border border-gray-200 text-gray-300 cursor-not-allowed`;
+
+    // Build smart page-number list: always show first, last, current±2, with … gaps
+    const pageNums = [];
+    for (let p = 1; p <= pages; p++) {
+        if (p === 1 || p === pages || Math.abs(p - currentPage) <= 2) {
+            pageNums.push(p);
+        } else if (pageNums[pageNums.length - 1] !== '...') {
+            pageNums.push('...');
+        }
+    }
+
+    const pageBtn = p => p === '...'
+        ? `<span class="${btnBase} text-gray-400 cursor-default">…</span>`
+        : `<button onclick="goToPage(${p})" class="${p === currentPage ? active : normal}">${p}</button>`;
+
+    el.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-3 mt-4 pt-3 border-t border-gray-200">
+        <p class="text-xs text-gray-500">
+            Showing <span class="font-bold text-gray-700">${(start+1).toLocaleString()}–${end.toLocaleString()}</span>
+            of <span class="font-bold text-gray-700">${total.toLocaleString()}</span> item events
+        </p>
+        <div class="flex items-center gap-1">
+            <button onclick="goToPage(${currentPage - 1})"
+                    ${currentPage === 1 ? 'disabled' : ''}
+                    class="${currentPage === 1 ? disabled : normal}">
+                ← Prev
+            </button>
+            ${pageNums.map(pageBtn).join('')}
+            <button onclick="goToPage(${currentPage + 1})"
+                    ${currentPage === pages ? 'disabled' : ''}
+                    class="${currentPage === pages ? disabled : normal}">
+                Next →
+            </button>
+        </div>
+    </div>`;
+}
+
+function goToPage(n) {
+    const all   = sortedRecords();
+    const pages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
+    currentPage = Math.max(1, Math.min(n, pages));
+    renderTableBody();
+    // Scroll table back to top smoothly
+    document.getElementById('rec-tbody')?.closest('.overflow-x-auto')?.scrollIntoView(
+        { behavior: 'smooth', block: 'nearest' }
+    );
+}
+
+// Reset to page 1 and re-render (call on filter/sort changes)
+function resetAndRender() {
+    currentPage = 1;
+    renderTableBody();
+}
+
+window.goToPage        = goToPage;
+window.resetAndRender  = resetAndRender;
 
 function updateSortIndicators() {
     document.querySelectorAll('[data-sort-col]').forEach(th => {
@@ -184,7 +261,7 @@ function handleSort(colKey) {
         sortCol = colKey;
         sortDir = COLS.find(c => c.key === colKey)?.type === 'num' ? 'desc' : 'asc';
     }
-    renderTableBody();
+    resetAndRender();
 }
 
 // ── CSV Export ─────────────────────────────────────────────────────────────────────
@@ -285,5 +362,6 @@ function buildRecordsTab() {
                 <tbody id="rec-tbody"></tbody>
             </table>
         </div>
-    </div>`;
+    </div>
+    <div id="rec-pagination"></div>`;
 }
