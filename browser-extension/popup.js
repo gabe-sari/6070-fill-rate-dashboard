@@ -83,6 +83,45 @@ pingBtn.addEventListener('click', () => {
   }, 1500);
 });
 
+// ── Manual token paste ───────────────────────────────────────────────────────
+const manualInput  = document.getElementById('manual-token');
+const manualBtn    = document.getElementById('manual-send-btn');
+const manualStatus = document.getElementById('manual-status');
+
+manualBtn.addEventListener('click', () => {
+  const token = (manualInput.value || '').trim();
+  if (!token) {
+    manualStatus.textContent = '⚠️ Paste a token first.';
+    manualStatus.style.color = '#995213';
+    return;
+  }
+
+  manualBtn.disabled    = true;
+  manualBtn.textContent = 'Sending…';
+  manualStatus.textContent = '';
+
+  fetch('http://localhost:8001/api/update-token', {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify({ token, synced_at: new Date().toISOString() }),
+  })
+  .then(r => r.json())
+  .then(data => {
+    manualStatus.textContent = `✅ Sent! Preview: ${data.preview}`;
+    manualStatus.style.color = '#2a8703';
+    manualInput.value = '';
+    refreshStatus();
+  })
+  .catch(() => {
+    manualStatus.textContent = '❌ Dashboard unreachable — is the server running?';
+    manualStatus.style.color = '#ea1100';
+  })
+  .finally(() => {
+    manualBtn.disabled    = false;
+    manualBtn.textContent = '📤 Send Token to Dashboard';
+  });
+});
+
 // Run on open + refresh every 5 s while popup is open
 refreshStatus();
 setInterval(refreshStatus, 5_000);
