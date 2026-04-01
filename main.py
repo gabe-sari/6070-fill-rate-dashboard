@@ -75,7 +75,7 @@ async def root(request: Request):
         "index.html",
         {
             "request": request,
-            "has_gdp_token": True,   # always show GDP form; token can be pasted in UI
+            "has_gdp_token": GDP_FETCH_AVAILABLE,  # only show GDP form if fetch_gdp module is available
             "token_in_env": bool(token),
         }
     )
