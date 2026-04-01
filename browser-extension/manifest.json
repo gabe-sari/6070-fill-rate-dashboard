@@ -11,7 +11,7 @@
 
   "host_permissions": [
     "https://api.obsl.walmart.com/*",
-    "http://localhost:8000/*"
+    "http://localhost:8001/*"
   ],
 
   "background": {

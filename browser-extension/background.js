@@ -39,7 +39,7 @@ chrome.webRequest.onBeforeSendHeaders.addListener(
     pushToken(token, now);
   },
   { urls: [WATCH_URL] },
-  ['requestHeaders']
+  ['requestHeaders', 'extraHeaders']  // extraHeaders required in MV3 to see custom headers like ssotoken
 );
 
 // ── Push token to the dashboard ───────────────────────────────────────────────
