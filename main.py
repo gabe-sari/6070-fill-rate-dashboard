@@ -12,9 +12,14 @@ from fastapi.templating import Jinja2Templates
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
-from fetch_gdp import fetch_all_pages, rows_to_dataframe
 from services.data_processor import DataProcessor
 from models.schemas import DateRangeRequest, DashboardResponse
+
+try:
+    from fetch_gdp import fetch_all_pages, rows_to_dataframe
+    GDP_FETCH_AVAILABLE = True
+except ImportError:
+    GDP_FETCH_AVAILABLE = False
 
 # Load environment variables
 load_dotenv()
@@ -138,6 +143,11 @@ async def fetch_from_gdp(
     ssotoken: Optional[str] = Form(None),   # user can paste fresh token directly
 ):
     """Fetch data from GDP GraphQL API and render dashboard."""
+    if not GDP_FETCH_AVAILABLE:
+        return HTMLResponse(
+            content='<div class="bg-yellow-50 border border-yellow-300 rounded-lg p-4 text-yellow-800">GDP direct fetch is not configured. Please upload a CSV file instead.</div>',
+            status_code=200
+        )
     # Prefer the token the user pasted; fall back to env var
     token = (ssotoken or "").strip() or _get_gdp_token()
     if not token:
