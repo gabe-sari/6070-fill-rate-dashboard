@@ -293,7 +293,7 @@ function exportCSV() {
     const from  = dates[0]  || 'start';
     const to    = dates[dates.length-1] || 'end';
     const sub   = (records[0]?.miss_sub_reason || 'ALL').replace(/\s+/g,'_');
-    a.download  = `RDC_6070_FillRate_${sub}_${from}_${to}.csv`;
+    a.download  = `RDC_${DC_NUMBER}_FillRate_${sub}_${from}_${to}.csv`;
     a.href = url;
     a.click();
     URL.revokeObjectURL(url);

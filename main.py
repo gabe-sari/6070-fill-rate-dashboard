@@ -117,10 +117,13 @@ async def upload_csv(
         data = dashboard.model_dump()
         data["data_source"] = "csv_upload"
 
-        # Return rendered template with embedded data
+        # Try to extract DC number from the records themselves
+        records = data.get("records", [])
+        csv_dc = str(records[0].get("dc_number", "—")) if records else "—"
+
         return templates.TemplateResponse(
             "dashboard.html",
-            {"request": request, "data": data}
+            {"request": request, "data": data, "dc_number": csv_dc}
         )
     
     except Exception as e:
@@ -193,7 +196,7 @@ async def fetch_from_gdp(
         logger.info(f"GDP fetch complete: {len(rows):,} rows, DC {dc_number}")
         return templates.TemplateResponse(
             "dashboard.html",
-            {"request": request, "data": data}
+            {"request": request, "data": data, "dc_number": dc_number}
         )
 
     except PermissionError as exc:

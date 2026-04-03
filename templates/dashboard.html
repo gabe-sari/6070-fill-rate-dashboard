@@ -10,6 +10,7 @@
 
 // ── Data (injected by Jinja2) ─────────────────────────────────────────────────────────────
 const D           = {{ data | tojson }};
+const DC_NUMBER   = {{ dc_number | tojson }};   // DC this fetch was pulled for
 const S           = D.summary;
 const records     = D.records              || [];
 const trend       = D.daily_trend          || [];
