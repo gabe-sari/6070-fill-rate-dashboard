@@ -164,8 +164,11 @@ async def fetch_from_gdp(
         )
 
     try:
-        logger.info(f"GDP fetch: DC {dc_number}  {start_date} -> {end_date}  "
-                   f"sub={miss_sub_reason} reason={miss_reason}")
+        logger.info(
+            f"GDP fetch: DC {dc_number}  {start_date} -> {end_date}  "
+            f"api_reason={miss_reason or '(all)'}  "
+            f"client_sub={miss_sub_reason or '(all)'}"
+        )
         rows = await asyncio.to_thread(
             fetch_all_pages, token, start_date, end_date, dc_number,
             miss_sub_reason or None,

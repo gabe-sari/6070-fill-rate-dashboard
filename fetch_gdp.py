@@ -142,21 +142,33 @@ def _headers(token: str) -> dict:
     }
 
 
+# Map sub-reasons → parent miss_reason for coarse server-side filtering.
+# Sub-reason filtering is intentionally done client-side (pandas) because
+# GDP uses slightly different sub-reason label strings across DCs.
+_SUB_TO_REASON: dict[str, str] = {
+    "PUTAWAY SLA":              "RECEIPT TIMING",
+    "UNLOAD SLA DROP":          "RECEIPT TIMING",
+    "UNLOAD SLA LIVE":          "RECEIPT TIMING",
+    "FROZEN SLOT":              "DC",
+    "RDC VOIDS":                "DC",
+    "DC OPS":                   "DC",
+    "RDC WORKLOAD NOT COMPLETE": "RDC WORKLOAD NOT COMPLETE",
+}
+
+
 def _build_variables(
     start_date: str,
     end_date: str,
     dc_number: int,
     page: int = 1,
-    miss_sub_reason: str | None = None,
     miss_reason: str | None = None,
 ) -> dict:
     """Build CommonTrendRequestInput variables for operationsMissedCases.
 
-    Server-side filters are applied here so the API only returns the rows
-    we care about, keeping response sizes manageable.
+    Only miss_reason is filtered server-side — sub-reason filtering is
+    done client-side in pandas so GDP label variations across DCs don't
+    cause silent empty results.
     """
-    sub_filter = ([{"label": miss_sub_reason, "value": miss_sub_reason}]
-                  if miss_sub_reason else [])
     reason_filter = ([{"label": miss_reason, "value": miss_reason}]
                      if miss_reason else [])
     return {
@@ -167,7 +179,7 @@ def _build_variables(
                 "reviewDate":     [start_date, end_date],
                 "dcNumber":       [{"label": str(dc_number), "value": dc_number}],
                 "missGroupMetric":[{"label": "DC Fill Rate", "value": "DC"}],
-                "missSubReason":  sub_filter,
+                "missSubReason":  [],
                 "missReason":     reason_filter,
                 "missGroup":      [],
                 "packType":       [],
@@ -197,19 +209,25 @@ def fetch_all_pages(
 ) -> list[dict]:
     """Paginate through operationsMissedCases records.
 
-    Pass miss_sub_reason / miss_reason to server-filter the query so only
-    the relevant store-level rows are returned (much faster than fetching
-    everything and filtering client-side).
+    Pass miss_reason to server-filter the query (coarse filter only).
+    Sub-reason is filtered client-side so GDP label variations across
+    DCs don't silently drop records.
+
+    When only a sub-reason is supplied (no explicit miss_reason), the
+    parent reason is auto-derived from _SUB_TO_REASON so we still send
+    a server-side coarse filter and keep the response size manageable.
 
     Probe data (DC 6070, week 2026-03-14..20):
-        PUTAWAY SLA           2,066 rows  (1 page)
-        UNLOAD SLA LIVE         473 rows  (1 page)
-        RDC VOIDS             1,038 rows  (1 page)
-        DC OPS                  953 rows  (1 page)
-        UNLOAD SLA DROP       10K+ rows   (2+ pages)
-        RDC WORKLOAD NOT...   10K+ rows   (2+ pages)
-        ALL (no filter)       very large  (many pages, ~1-2 min)
+        RECEIPT TIMING        ~3K rows  (1 page)
+        RDC WORKLOAD NOT...   10K+ rows (2+ pages)
+        DC (OPS)              ~2K rows  (1 page)
+        ALL (no filter)       very large (many pages, ~1-2 min)
     """
+    # Derive parent reason from sub-reason when not explicitly provided
+    effective_reason = miss_reason
+    if miss_sub_reason and not miss_reason:
+        effective_reason = _SUB_TO_REASON.get(miss_sub_reason.upper())
+
     all_rows: list[dict] = []
     page = 1
 
@@ -219,8 +237,7 @@ def fetch_all_pages(
                   f"(rows {(page-1)*PAGE_SIZE+1}\u2013{page*PAGE_SIZE})...")
             variables = _build_variables(
                 start_date, end_date, dc_number, page,
-                miss_sub_reason=miss_sub_reason,
-                miss_reason=miss_reason,
+                miss_reason=effective_reason,
             )
             resp = client.post(
                 GQL_URL,
