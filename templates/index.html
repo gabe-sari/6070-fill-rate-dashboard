@@ -137,7 +137,13 @@
 
             <!-- Filters -->
             <div class="mt-6 pt-5 border-t border-wgray-50">
-                <h3 class="font-semibold text-wgray-160 mb-3">&#x1F50D; Filters</h3>
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="font-semibold text-wgray-160">&#x1F50D; Filters</h3>
+                    <div id="active-filter-badge" class="hidden items-center gap-2 bg-wspark-10 border border-wspark-100 text-wspark-140 text-xs font-bold px-3 py-1 rounded-full">
+                        <span>&#x26A0;&#xFE0F; Filters Active</span>
+                        <button onclick="clearAllFilters()" class="underline hover:no-underline ml-1">Clear All</button>
+                    </div>
+                </div>
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
                         <label class="block text-sm font-semibold text-wgray-160 mb-1">GHD Type</label>
@@ -236,11 +242,31 @@
 
     function getFilters() {
         return {
-            ghd_type:      document.getElementById('f-ghd').value,
-            miss_reason:   document.getElementById('f-reason').value,
+            ghd_type:        document.getElementById('f-ghd').value,
+            miss_reason:     document.getElementById('f-reason').value,
             miss_sub_reason: document.getElementById('f-subreason').value,
         };
     }
+
+    function updateFilterBadge() {
+        const f = getFilters();
+        const anyActive = Object.values(f).some(v => v !== '');
+        const badge = document.getElementById('active-filter-badge');
+        badge.classList.toggle('hidden',  !anyActive);
+        badge.classList.toggle('flex',     anyActive);
+    }
+
+    function clearAllFilters() {
+        document.getElementById('f-ghd').value      = '';
+        document.getElementById('f-reason').value   = '';
+        document.getElementById('f-subreason').value = '';
+        updateFilterBadge();
+    }
+
+    // Watch all filter dropdowns for changes
+    ['f-ghd','f-reason','f-subreason'].forEach(id =>
+        document.getElementById(id).addEventListener('change', updateFilterBadge)
+    );
 
     // ── GDP Fetch ────────────────────────────────────────────────────────────
     async function submitGDP(event) {

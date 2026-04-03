@@ -173,21 +173,41 @@ async def fetch_from_gdp(
         )
 
         if not rows:
+            # Build an active-filters notice if any filters were applied
+            active = []
+            if miss_sub_reason: active.append(f"Sub Reason = <strong>{miss_sub_reason}</strong>")
+            if miss_reason:     active.append(f"Miss Reason = <strong>{miss_reason}</strong>")
+            if ghd_type:        active.append(f"GHD Type = <strong>{ghd_type}</strong>")
+
+            filter_warning = (
+                '<div class="bg-red-50 border border-red-300 rounded-lg p-3 mt-3 text-red-800 text-sm">'
+                '<p class="font-bold mb-1">&#x26A0;&#xFE0F; Active filters may be hiding data:</p>'
+                '<ul class="list-disc list-inside ml-2">'
+                + "".join(f"<li>{f}</li>" for f in active) +
+                '</ul>'
+                '<p class="mt-2">Try clearing all filters and fetching again — '
+                'those exceptions may exist under a different reason category.</p>'
+                '</div>'
+            ) if active else (
+                '<p class="text-sm mt-3">'
+                'No filters were active. Try a prior week or a broader date range to confirm.</p>'
+            )
+
+            icon = '&#x26A0;&#xFE0F;' if active else '&#x2705;'
             return HTMLResponse(
                 content=(
                     '<div class="bg-yellow-50 border border-yellow-300 rounded-xl p-5 text-yellow-800">'
-                    '<p class="font-bold text-base mb-2">&#x2705; No Fill Rate Exceptions Found</p>'
-                    f'<p class="mb-3">DC <strong>{dc_number}</strong> returned zero exception records '
+                    f'<p class="font-bold text-base mb-2">{icon} No Records Found</p>'
+                    f'<p class="mb-3">DC <strong>{dc_number}</strong> returned zero records '
                     f'between <strong>{start_date}</strong> and <strong>{end_date}</strong>.</p>'
                     '<p class="font-semibold mb-1">This could mean:</p>'
                     '<ul class="list-disc list-inside space-y-1 text-sm ml-2">'
-                    '<li>&#x1F3C6; DC performed at 100% fill rate for this period — no misses to report</li>'
+                    '<li>&#x1F3C6; DC had no misses matching these criteria for this period</li>'
                     '<li>&#x1F4C5; GDP data has not been published yet for this date range '
                     '(typically available 1&ndash;2 days after the week closes)</li>'
                     '<li>&#x1F50D; The date range is outside the GDP data retention window</li>'
                     '</ul>'
-                    '<p class="text-sm mt-3">'
-                    'Try a prior week or broaden your date range to confirm.</p>'
+                    + filter_warning +
                     '</div>'
                 ),
                 status_code=200
