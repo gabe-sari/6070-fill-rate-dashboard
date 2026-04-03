@@ -175,9 +175,20 @@ async def fetch_from_gdp(
         if not rows:
             return HTMLResponse(
                 content=(
-                    '<div class="bg-yellow-50 border border-yellow-300 rounded-lg p-4 text-yellow-800">'
-                    f'No records found for DC {dc_number} between {start_date} and {end_date}. '
-                    'Double-check your date range — GDP data may not be available yet for this period.</div>'
+                    '<div class="bg-yellow-50 border border-yellow-300 rounded-xl p-5 text-yellow-800">'
+                    '<p class="font-bold text-base mb-2">&#x2705; No Fill Rate Exceptions Found</p>'
+                    f'<p class="mb-3">DC <strong>{dc_number}</strong> returned zero exception records '
+                    f'between <strong>{start_date}</strong> and <strong>{end_date}</strong>.</p>'
+                    '<p class="font-semibold mb-1">This could mean:</p>'
+                    '<ul class="list-disc list-inside space-y-1 text-sm ml-2">'
+                    '<li>&#x1F3C6; DC performed at 100% fill rate for this period — no misses to report</li>'
+                    '<li>&#x1F4C5; GDP data has not been published yet for this date range '
+                    '(typically available 1&ndash;2 days after the week closes)</li>'
+                    '<li>&#x1F50D; The date range is outside the GDP data retention window</li>'
+                    '</ul>'
+                    '<p class="text-sm mt-3">'
+                    'Try a prior week or broaden your date range to confirm.</p>'
+                    '</div>'
                 ),
                 status_code=200
             )
