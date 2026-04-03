@@ -141,6 +141,52 @@ async def upload_csv(
         )
 
 
+@app.get("/api/dc-inspector", response_class=JSONResponse)
+async def dc_inspector(
+    dc_number: int,
+    start_date: str,
+    end_date: str,
+):
+    """Sample 1 page per miss_reason group and return unique
+    miss_reason + miss_sub_reason combos found. Diagnostic only."""
+    if not GDP_FETCH_AVAILABLE:
+        return JSONResponse({"error": "GDP fetch not configured"}, status_code=400)
+    token = _get_gdp_token()
+    if not token:
+        return JSONResponse({"error": "No SSOTOKEN"}, status_code=400)
+
+    from fetch_gdp import _build_variables, _headers, GQL_URL, GQL_QUERY, PAGE_SIZE
+    import httpx
+
+    REASONS_TO_PROBE = [None, "RECEIPT TIMING", "DC", "RDC WORKLOAD NOT COMPLETE"]
+    combos: dict[str, set] = {}
+
+    with httpx.Client(verify=False, timeout=60) as client:
+        for reason in REASONS_TO_PROBE:
+            variables = _build_variables(start_date, end_date, dc_number, 1,
+                                         miss_reason=reason)
+            resp = client.post(GQL_URL,
+                               json={"query": GQL_QUERY, "variables": variables},
+                               headers=_headers(token), timeout=60)
+            if resp.status_code != 200:
+                continue
+            rows = ((resp.json().get("data") or {})
+                    .get("operationsMissedCases", {})
+                    .get("datas") or [])
+            for row in rows:
+                mr  = str(row.get("missReason", "") or "").strip()
+                msr = str(row.get("missSubReason", "") or "").strip()
+                combos.setdefault(mr, set()).add(msr)
+
+    return JSONResponse({
+        "dc": dc_number,
+        "date_range": f"{start_date} to {end_date}",
+        "miss_reason_sub_reason_map": {
+            k: sorted(v) for k, v in sorted(combos.items())
+        }
+    })
+
+
 @app.post("/api/fetch-gdp", response_class=HTMLResponse)
 async def fetch_from_gdp(
     request: Request,

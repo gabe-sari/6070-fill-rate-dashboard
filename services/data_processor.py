@@ -71,12 +71,21 @@ class DataProcessor:
             filtered = filtered[filtered["Miss Reason"] == miss_reason]
 
         if miss_sub_reason and "Miss Sub Reason" in filtered.columns:
-            # Case-insensitive match so "Putaway SLA" == "PUTAWAY SLA"
+            # Case-insensitive match so "Putaway SLA" == "PUTAWAY SLA".
+            # PUTAWAY SLA special case: some DCs (e.g. 6040) store putaway
+            # misses under miss_reason=RECEIPT CAPACITY with no PUTAWAY SLA
+            # sub-reason label.  Treat those rows as putaway equivalents.
             before = len(filtered)
-            filtered = filtered[
-                filtered["Miss Sub Reason"].str.upper().str.strip()
-                == miss_sub_reason.upper().strip()
-            ]
+            sub_upper = miss_sub_reason.upper().strip()
+            mask_sub = (
+                filtered["Miss Sub Reason"].str.upper().str.strip() == sub_upper
+            )
+            if sub_upper == "PUTAWAY SLA" and "Miss Reason" in filtered.columns:
+                mask_sub = mask_sub | (
+                    filtered["Miss Reason"].str.upper().str.strip()
+                    == "RECEIPT CAPACITY"
+                )
+            filtered = filtered[mask_sub]
             # If the filter wiped everything, log the actual unique values
             # so we can see what GDP is really sending for this DC
             if len(filtered) == 0 and before > 0:

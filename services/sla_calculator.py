@@ -131,7 +131,12 @@ class SLACalculator:
 
         unload_sla_drop_miss = sub_upper == self.SUB_REASON_UNLOAD_DROP
         unload_sla_live_miss = sub_upper == self.SUB_REASON_UNLOAD_LIVE
-        putaway_sla_miss     = sub_upper == self.SUB_REASON_PUTAWAY
+        # RECEIPT CAPACITY is how some DCs (e.g. 6040) label putaway misses
+        miss_reason_upper = (clean_value(row.get("Miss Reason")) or "").upper().strip()
+        putaway_sla_miss  = (
+            sub_upper == self.SUB_REASON_PUTAWAY
+            or miss_reason_upper == "RECEIPT CAPACITY"
+        )
 
         # Hours over the 8-hr Putaway SLA (for avg calc)
         putaway_sla_hours_over = None
