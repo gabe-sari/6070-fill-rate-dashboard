@@ -228,6 +228,9 @@ def fetch_all_pages(
     if miss_sub_reason and not miss_reason:
         effective_reason = _SUB_TO_REASON.get(miss_sub_reason.upper())
 
+    print(f"  [fetch] sub={miss_sub_reason!r}  reason={miss_reason!r}  "
+          f"=> effective_reason={effective_reason!r}")
+
     all_rows: list[dict] = []
     page = 1
 
@@ -343,7 +346,7 @@ def main() -> None:
     print(f"  Unload SLA Drop         : {s.unload_sla_drop_count:,}")
     print(f"  Unload SLA Live         : {s.unload_sla_live_count:,}")
     print(f"  RDC Workload            : {s.rdc_workload_count:,}")
-    print(f"  Avg Gate→Receiving hrs  : {s.avg_gate_to_receiving_hours}")
+    print(f"  Avg Gate->Receiving hrs : {s.avg_gate_to_receiving_hours}")
     print(f"  Avg Putaway over SLA    : {s.avg_putaway_sla_hours_over}")
     print(f"  Saved: {out}")
 

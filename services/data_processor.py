@@ -72,10 +72,26 @@ class DataProcessor:
 
         if miss_sub_reason and "Miss Sub Reason" in filtered.columns:
             # Case-insensitive match so "Putaway SLA" == "PUTAWAY SLA"
+            before = len(filtered)
             filtered = filtered[
                 filtered["Miss Sub Reason"].str.upper().str.strip()
                 == miss_sub_reason.upper().strip()
             ]
+            # If the filter wiped everything, log the actual unique values
+            # so we can see what GDP is really sending for this DC
+            if len(filtered) == 0 and before > 0:
+                unique_subs = (
+                    df["Miss Sub Reason"]
+                    .dropna()
+                    .str.upper()
+                    .str.strip()
+                    .unique()
+                    .tolist()
+                )
+                logger.warning(
+                    f"Sub-reason '{miss_sub_reason}' matched 0 of {before:,} rows. "
+                    f"Actual sub-reasons in this data: {unique_subs}"
+                )
 
         logger.info(
             f"Filtered {len(df):,} -> {len(filtered):,} records "

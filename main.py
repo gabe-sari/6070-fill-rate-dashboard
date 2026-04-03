@@ -1,9 +1,16 @@
 """RDC Fill Rate Dashboard - FastAPI Application."""
 import os
+import sys
 import logging
 import asyncio
 from datetime import datetime
 from typing import Optional
+
+# Force UTF-8 stdout/stderr so Unicode chars in print() never crash on Windows
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Form
 from fastapi.responses import HTMLResponse, JSONResponse
