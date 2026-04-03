@@ -140,7 +140,7 @@ function buildModalBody(recs) {
     const slaFlag = (label, count, extra='') => count === 0 ? '' :
         `<div style="display:flex;align-items:center;gap:8px;background:#fef2f2;
                      border:1px solid #fecaca;border-radius:8px;padding:8px 12px">
-            <span style="font-size:18px">&#x26A0;</span>
+            <span style="font-size:18px">!</span>
             <div>
                 <p style="margin:0;font-size:12px;font-weight:800;color:#991b1b">${count} ${label}</p>
                 ${extra ? `<p style="margin:0;font-size:11px;color:#b91c1c">${extra}</p>` : ''}
@@ -204,7 +204,7 @@ function buildModalBody(recs) {
 
     const table = `
     <p style="font-size:12px;font-weight:700;color:#374151;margin:0 0 8px">
-        &#x1F4CB; Store-level breakdown — ${sorted.length} record${sorted.length!==1?'s':''}
+        Store-level breakdown &mdash; ${sorted.length} record${sorted.length!==1?'s':''}
         across ${stores.size} store${stores.size!==1?'s':''} on ${dates.length} date${dates.length!==1?'s':''}
         <span style="color:#9ca3af;font-weight:400">(${dateRange})</span>
     </p>

@@ -70,8 +70,8 @@ const html = `
     <!-- Main tabs -->
     <div class="flex-1 min-w-0">
         <div class="flex gap-1 mb-0">
-            <button class="${tabBtnCls} ${tabActive}"   data-tab="summary">&#x1F4CA; Summary</button>
-            <button class="${tabBtnCls} ${tabInactive}" data-tab="records">&#x1F4DD; Records (${groupedRecords.length.toLocaleString()} items)</button>
+            <button class="${tabBtnCls} ${tabActive}"   data-tab="summary">Summary</button>
+            <button class="${tabBtnCls} ${tabInactive}" data-tab="records">Records (${groupedRecords.length.toLocaleString()} items)</button>
         </div>
         <div class="bg-white border-t-2 border-blue-600 rounded-b-xl rounded-tr-xl shadow p-6">
             <div id="tab-summary">${buildSummaryTab()}</div>

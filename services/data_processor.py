@@ -72,22 +72,30 @@ class DataProcessor:
 
         if miss_sub_reason and "Miss Sub Reason" in filtered.columns:
             # Case-insensitive match so "Putaway SLA" == "PUTAWAY SLA".
-            # PUTAWAY SLA special case: some DCs (e.g. 6040) store putaway
-            # misses under miss_reason=RECEIPT CAPACITY with no PUTAWAY SLA
-            # sub-reason label.  Treat those rows as putaway equivalents.
             before = len(filtered)
             sub_upper = miss_sub_reason.upper().strip()
             mask_sub = (
                 filtered["Miss Sub Reason"].str.upper().str.strip() == sub_upper
             )
+
             if sub_upper == "PUTAWAY SLA" and "Miss Reason" in filtered.columns:
-                mask_sub = mask_sub | (
-                    filtered["Miss Reason"].str.upper().str.strip()
-                    == "RECEIPT CAPACITY"
-                )
+                # RECEIPT CAPACITY is how some DCs (e.g. 6040) label putaway
+                # misses — they have no "PUTAWAY SLA" sub-reason at all under
+                # RECEIPT TIMING.  Use RECEIPT CAPACITY rows only as a fallback
+                # when the DC has zero native PUTAWAY SLA rows, so we never
+                # contaminate DCs (like 6070) that have both categories.
+                if not mask_sub.any():
+                    mask_sub = (
+                        filtered["Miss Reason"].str.upper().str.strip()
+                        == "RECEIPT CAPACITY"
+                    )
+                    logger.info(
+                        "No PUTAWAY SLA sub-reason rows found — "
+                        "falling back to RECEIPT CAPACITY rows for this DC."
+                    )
+
             filtered = filtered[mask_sub]
-            # If the filter wiped everything, log the actual unique values
-            # so we can see what GDP is really sending for this DC
+            # If the filter still wiped everything, log actual unique values
             if len(filtered) == 0 and before > 0:
                 unique_subs = (
                     df["Miss Sub Reason"]
