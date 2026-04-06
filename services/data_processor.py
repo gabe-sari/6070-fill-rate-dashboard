@@ -284,26 +284,19 @@ class DataProcessor:
 
         before = len(df)
 
-        # Columns we'll sum across duplicates
-        sum_cols = [c for c in ["OBSL Miss"] if c in df.columns]
-
         # Timestamp columns — keep first non-null
         ts_cols = [c for c in [
             "Del Gate In Timestamp", "Receiving Timestamp",
             "Putaway Timestamp", "Tup Snapshot Ts",
         ] if c in df.columns]
 
-        # Everything else: take first row in each group
-        other_cols = [c for c in df.columns
-                      if c not in key_cols + sum_cols + ts_cols]
+        # All non-key columns: take first row value.
+        # OBSL Miss is NOT summed — each duplicate row already carries the
+        # full miss quantity for that item-store-date (the duplicates come
+        # from multiple POs on the same shipment, not from additional misses).
+        other_cols = [c for c in df.columns if c not in key_cols]
 
-        agg: dict = {}
-        for c in sum_cols:
-            agg[c] = "sum"
-        for c in ts_cols:
-            agg[c] = "first"
-        for c in other_cols:
-            agg[c] = "first"
+        agg: dict = {c: "first" for c in other_cols}
 
         deduped = df.groupby(key_cols, sort=False, dropna=False).agg(agg).reset_index()
         after = len(deduped)
