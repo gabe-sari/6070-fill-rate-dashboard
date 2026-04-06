@@ -82,7 +82,7 @@ async def root(request: Request):
         "index.html",
         {
             "request": request,
-            "has_gdp_token": GDP_FETCH_AVAILABLE,  # only show GDP form if fetch_gdp module is available
+            "has_gdp_token": GDP_FETCH_AVAILABLE,
             "token_in_env": bool(token),
         }
     )
@@ -237,7 +237,7 @@ async def fetch_from_gdp(
 
             filter_warning = (
                 '<div class="bg-red-50 border border-red-300 rounded-lg p-3 mt-3 text-red-800 text-sm">'
-                '<p class="font-bold mb-1">&#x26A0;&#xFE0F; Active filters may be hiding data:</p>'
+                '<p class="font-bold mb-1">Active filters may be hiding data:</p>'
                 '<ul class="list-disc list-inside ml-2">'
                 + "".join(f"<li>{f}</li>" for f in active) +
                 '</ul>'
@@ -249,19 +249,19 @@ async def fetch_from_gdp(
                 'No filters were active. Try a prior week or a broader date range to confirm.</p>'
             )
 
-            icon = '&#x26A0;&#xFE0F;' if active else '&#x2705;'
+            icon = ''
             return HTMLResponse(
                 content=(
                     '<div class="bg-yellow-50 border border-yellow-300 rounded-xl p-5 text-yellow-800">'
-                    f'<p class="font-bold text-base mb-2">{icon} No Records Found</p>'
+                    f'<p class="font-bold text-base mb-2">No Records Found</p>'
                     f'<p class="mb-3">DC <strong>{dc_number}</strong> returned zero records '
                     f'between <strong>{start_date}</strong> and <strong>{end_date}</strong>.</p>'
                     '<p class="font-semibold mb-1">This could mean:</p>'
                     '<ul class="list-disc list-inside space-y-1 text-sm ml-2">'
-                    '<li>&#x1F3C6; DC had no misses matching these criteria for this period</li>'
-                    '<li>&#x1F4C5; GDP data has not been published yet for this date range '
+                    '<li>DC had no misses matching these criteria for this period</li>'
+                    '<li>GDP data has not been published yet for this date range '
                     '(typically available 1&ndash;2 days after the week closes)</li>'
-                    '<li>&#x1F50D; The date range is outside the GDP data retention window</li>'
+                    '<li>The date range is outside the GDP data retention window</li>'
                     '</ul>'
                     + filter_warning +
                     '</div>'
@@ -291,7 +291,7 @@ async def fetch_from_gdp(
         return HTMLResponse(
             content=(
                 '<div class="bg-red-50 border-2 border-red-400 rounded-xl p-6 text-red-800">'
-                '<p class="font-bold text-lg mb-2">&#x1F512; GDP Token Expired (401 Unauthorized)</p>'
+                '<p class="font-bold text-lg mb-2">GDP Token Expired (401 Unauthorized)</p>'
                 '<p class="mb-3">Your SSOTOKEN is no longer valid. GDP session tokens expire frequently.</p>'
                 '<p class="font-semibold mb-1">Get a fresh token in 30 seconds:</p>'
                 '<ol class="list-decimal list-inside space-y-1 text-sm ml-2">'
@@ -315,6 +315,55 @@ async def fetch_from_gdp(
             ),
             status_code=500
         )
+
+
+@app.post("/api/validate-csv-vs-gdp")
+async def validate_csv_vs_gdp(
+    csv_path: str = Form(...),
+    miss_sub_reason: str = Form("PUTAWAY SLA"),
+    ssotoken: Optional[str] = Form(None),
+):
+    """Validate a manually-downloaded GDP CSV against a live GDP API pull.
+
+    This endpoint is meant for local use only (it reads a local file path).
+    It uses the in-memory token synced by the browser extension.
+    """
+    if not GDP_FETCH_AVAILABLE:
+        return JSONResponse({"error": "GDP fetch not configured"}, status_code=400)
+
+    token = _get_gdp_token()
+    if not token:
+        return JSONResponse({"error": "No live SSOTOKEN. Refresh via extension."}, status_code=400)
+
+    try:
+        import pandas as pd
+        from services.validator import infer_dc_and_window, diff_report
+
+        csv_df = pd.read_csv(csv_path)
+        dc, start, end = infer_dc_and_window(csv_df)
+
+        rows = await asyncio.to_thread(
+            fetch_all_pages, token, start, end, dc,
+            miss_sub_reason,
+            None,
+        )
+        gdp_df_raw = rows_to_dataframe(rows)
+        gdp_df_deduped = data_processor.deduplicate_api_df(gdp_df_raw)
+        gdp_df = data_processor.filter_data(gdp_df_deduped, None, None, miss_sub_reason)
+
+        report = diff_report(csv_df, gdp_df)
+        report["window"] = {"dc": dc, "start": start, "end": end, "miss_sub_reason": miss_sub_reason}
+        report["dedup_note"] = (
+            f"GDP API raw rows: {len(gdp_df_raw):,} -> after dedup: {len(gdp_df_deduped):,} "
+            f"(removed {len(gdp_df_raw) - len(gdp_df_deduped):,} duplicates)"
+        )
+        return JSONResponse(report)
+
+    except FileNotFoundError:
+        return JSONResponse({"error": f"File not found: {csv_path}"}, status_code=400)
+    except Exception as exc:
+        logger.error(f"validate-csv-vs-gdp error: {exc}", exc_info=True)
+        return JSONResponse({"error": str(exc)}, status_code=500)
 
 
 @app.get("/api/health")

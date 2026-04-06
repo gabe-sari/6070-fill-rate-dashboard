@@ -263,6 +263,58 @@ class DataProcessor:
             unload_drop_staple_buckets=unload_staple_buckets,
         )
     
+    def deduplicate_api_df(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Remove duplicate rows that the GDP GraphQL API returns.
+
+        The GDP API returns one row per PO / load / delivery record. When
+        multiple POs served the same item to the same store on the same date,
+        each gets its own row — inflating counts and OBSL Miss sums. The GDP
+        site's CSV export aggregates these automatically; we must do the same.
+
+        Dedup key: Review Date + DC Number + Item Number + Store Number
+        Aggregation:
+          - OBSL Miss  : summed   (additive quantity)
+          - timestamps : first non-null value kept
+          - everything else: first value kept (miss reason, sub reason, etc.)
+        """
+        key_cols = [c for c in ["Review Date", "DC Number", "Item Number", "Store Number"]
+                    if c in df.columns]
+        if not key_cols or len(df) == 0:
+            return df
+
+        before = len(df)
+
+        # Columns we'll sum across duplicates
+        sum_cols = [c for c in ["OBSL Miss"] if c in df.columns]
+
+        # Timestamp columns — keep first non-null
+        ts_cols = [c for c in [
+            "Del Gate In Timestamp", "Receiving Timestamp",
+            "Putaway Timestamp", "Tup Snapshot Ts",
+        ] if c in df.columns]
+
+        # Everything else: take first row in each group
+        other_cols = [c for c in df.columns
+                      if c not in key_cols + sum_cols + ts_cols]
+
+        agg: dict = {}
+        for c in sum_cols:
+            agg[c] = "sum"
+        for c in ts_cols:
+            agg[c] = "first"
+        for c in other_cols:
+            agg[c] = "first"
+
+        deduped = df.groupby(key_cols, sort=False, dropna=False).agg(agg).reset_index()
+        after = len(deduped)
+
+        if before != after:
+            logger.info(
+                f"Deduplication: {before:,} -> {after:,} rows "
+                f"(removed {before - after:,} duplicate API rows)"
+            )
+        return deduped
+
     def process_df_to_dashboard(
         self,
         df: pd.DataFrame,
@@ -271,6 +323,7 @@ class DataProcessor:
         miss_sub_reason: Optional[str] = None
     ) -> DashboardResponse:
         """Pipeline: DataFrame -> Dashboard (used for GDP API data)."""
+        df = self.deduplicate_api_df(df)
         df = self.filter_data(df, ghd_type, miss_reason, miss_sub_reason)
         records = self.process_records(df)
         return self.create_dashboard_response(records)
