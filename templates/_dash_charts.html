@@ -212,7 +212,9 @@ function buildSummaryTab() {
         ${buildTrendSVG(trend)}
     </div>
     <div id="ps-tup">${buildTUPSection()}</div>
-    <div id="ps-sla-buckets" class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6"> &mdash; Hours Over 8-hr Deadline</h3>
+    <div id="ps-sla-buckets" class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        <div class="bg-white rounded-xl shadow p-5">
+            <h3 class="font-bold text-gray-700 mb-1">Putaway SLA &mdash; Hours Over 8-hr Deadline</h3>
             <p class="text-xs text-gray-400 mb-4">Each bar = % of <strong>all</strong> putaway SLA misses</p>
             ${buildBucketBars(buckets)}
         </div>
@@ -223,6 +225,7 @@ function buildSummaryTab() {
         </div>
     </div>
     <div id="ps-channel" class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        <div class="bg-white rounded-xl shadow p-5" style="border-top:3px solid #7c3aed">
             <h3 class="font-bold text-gray-700 mb-1">
                 <span style="color:#7c3aed">&#x25CF;</span>
                 Assembly Unload SLA Drop &mdash; Hours Over 72h TUP Deadline
@@ -240,6 +243,8 @@ function buildSummaryTab() {
         </div>
     </div>
     <div id="ps-breakdown" class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        <div class="bg-white rounded-xl shadow p-5">
+            <h3 class="font-bold text-gray-700 mb-4">Miss Reason Breakdown</h3>
             ${cssBar(missBreak, 'bg-blue-500')}
         </div>
         <div class="bg-white rounded-xl shadow p-5">
