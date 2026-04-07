@@ -310,6 +310,7 @@ window.openItemModal    = openItemModal;
 window.closeItemModal   = closeItemModal;
 window.printModalItem   = printModalItem;
 window.openSummaryModal = openSummaryModal;
+window.goSummaryPage    = goSummaryPage;
 
 // ── Summary-card drilldown modal ────────────────────────────────────────────────
 const SUMMARY_FILTERS = {
@@ -319,34 +320,53 @@ const SUMMARY_FILTERS = {
     staple_unload:   r => r.unload_sla_drop_miss && (r.channel||'').toUpperCase() === 'STAPLE',
     rdc_workload:    r => (r.miss_reason||'').toUpperCase().includes('WORKLOAD'),
 };
+const SUMMARY_PAGE_SIZE = 25;
+let _summaryRows = [];
+let _summaryPage = 1;
 
 function openSummaryModal(filterKey, label) {
     const filterFn = SUMMARY_FILTERS[filterKey] || SUMMARY_FILTERS.all;
-    const filtered = groupedRecords.filter(filterFn)
+    _summaryRows   = groupedRecords.filter(filterFn)
         .sort((a, b) => (b.obsl_miss || 0) - (a.obsl_miss || 0));
+    _summaryPage   = 1;
 
-    const modal    = document.getElementById('item-modal');
-    const card     = document.getElementById('modal-card');
-
+    const modal = document.getElementById('item-modal');
+    const card  = document.getElementById('modal-card');
     document.getElementById('modal-subtitle').textContent = `DC ${DC_NUMBER} — Summary Drilldown`;
     document.getElementById('modal-title').textContent    = label;
-    document.getElementById('modal-body').innerHTML       = buildSummaryModalBody(filtered, label);
+    renderSummaryPage(1);
 
     modal.style.display = 'block';
     document.body.style.overflow = 'hidden';
     card.focus();
 }
 
-function buildSummaryModalBody(rows, label) {
-    if (!rows.length) return '<p style="padding:20px;color:#6b7280">No records match this filter.</p>';
+function renderSummaryPage(page) {
+    _summaryPage = page;
+    document.getElementById('modal-body').innerHTML = buildSummaryModalBody(_summaryRows, page);
+    const body = document.getElementById('modal-body');
+    if (body) body.scrollTop = 0;
+}
 
-    const avg    = arr => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : null;
-    const totOBSL = rows.reduce((s, r) => s + (r.obsl_miss || 0), 0);
+function goSummaryPage(n) {
+    const totalPages = Math.max(1, Math.ceil(_summaryRows.length / SUMMARY_PAGE_SIZE));
+    if (n < 1 || n > totalPages) return;
+    renderSummaryPage(n);
+}
+
+function buildSummaryModalBody(allRows, page) {
+    if (!allRows.length) return '<p style="padding:20px;color:#6b7280">No records match this filter.</p>';
+
+    const totalPages = Math.max(1, Math.ceil(allRows.length / SUMMARY_PAGE_SIZE));
+    const start      = (page - 1) * SUMMARY_PAGE_SIZE;
+    const pageRows   = allRows.slice(start, start + SUMMARY_PAGE_SIZE);
+
+    // Stats always reflect the FULL result set, not just the current page
+    const totOBSL   = allRows.reduce((s, r) => s + (r.obsl_miss || 0), 0);
     const totStores = new Set(records.filter(
-        r => rows.some(g => g.item_number === r.item_number && g.review_date === r.review_date)
+        r => allRows.some(g => g.item_number === r.item_number && g.review_date === r.review_date)
     ).map(r => r.store_number)).size;
 
-    // Quick-stat strip
     const qCard = (lbl, val, color) =>
         `<div style="background:#f9fafb;border-radius:8px;padding:10px 14px;flex:1;min-width:110px">
             <p style="margin:0;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:${color}">${lbl}</p>
@@ -354,17 +374,16 @@ function buildSummaryModalBody(rows, label) {
          </div>`;
 
     const strip = `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px">
-        ${qCard('Items', N(rows.length), '#1d4ed8')}
-        ${qCard('OBSL Miss Units', N(totOBSL), '#991b1b')}
-        ${qCard('Stores Affected', N(totStores), '#065f46')}
+        ${qCard('Total Items',     N(allRows.length), '#1d4ed8')}
+        ${qCard('OBSL Miss Units', N(totOBSL),        '#991b1b')}
+        ${qCard('Stores Affected', N(totStores),      '#065f46')}
     </div>`;
 
-    // Table
     const th = t => `<th style="padding:8px 10px;text-align:left;font-size:10px;font-weight:700;
         text-transform:uppercase;letter-spacing:.04em;color:#6b7280;
         white-space:nowrap;background:#f9fafb;border-bottom:2px solid #e5e7eb">${t}</th>`;
 
-    const tableRows = rows.map(r => {
+    const tableRows = pageRows.map(r => {
         const g2r = r.gate_to_receiving_hours;
         const r2p = r.receiving_to_putaway_hours;
         const slaFlags = [
@@ -373,12 +392,15 @@ function buildSummaryModalBody(rows, label) {
             r.unload_sla_live_miss ? '<span style="background:#ffedd5;color:#c2410c;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">LIVE&gt;4h</span>' : '',
         ].filter(Boolean).join(' ') || '<span style="color:#d1d5db">—</span>';
 
-        return `<tr style="border-bottom:1px solid #f3f4f6;cursor:pointer" onclick="openItemModal('${esc(r.item_number)}')" title="Click for full item detail">
+        return `<tr style="border-bottom:1px solid #f3f4f6;cursor:pointer"
+                    onclick="openItemModal('${esc(r.item_number)}')"
+                    title="Click for full item detail">
             <td style="padding:8px 10px;font-size:12px;white-space:nowrap">${esc(r.review_date||'—')}</td>
             <td style="padding:8px 10px">
                 <span style="font-size:12px;font-weight:700;color:#0053e2;text-decoration:underline">${esc(r.item_number)}</span>
             </td>
-            <td style="padding:8px 10px;font-size:12px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.item_description)}">${esc(r.item_description||'—')}</td>
+            <td style="padding:8px 10px;font-size:12px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+                title="${esc(r.item_description)}">${esc(r.item_description||'—')}</td>
             <td style="padding:8px 10px;font-size:12px;text-align:center">${N(r.stores_affected)}</td>
             <td style="padding:8px 10px;font-size:13px;font-weight:800;color:#b91c1c;text-align:right">${N(r.obsl_miss)}</td>
             <td style="padding:8px 10px;font-size:11px;color:#374151">${esc(r.miss_sub_reason||r.miss_reason||'—')}</td>
@@ -388,9 +410,36 @@ function buildSummaryModalBody(rows, label) {
         </tr>`;
     }).join('');
 
+    // Pagination controls
+    const btnOn  = `style="padding:6px 16px;border-radius:7px;font-size:12px;font-weight:700;
+                           cursor:pointer;border:2px solid #d1d5db;background:#fff;color:#374151"`;
+    const btnOff = `style="padding:6px 16px;border-radius:7px;font-size:12px;font-weight:700;
+                           cursor:not-allowed;border:2px solid #e5e7eb;background:#f9fafb;color:#d1d5db"`;
+    const prevBtn = page > 1
+        ? `<button ${btnOn}  onclick="goSummaryPage(${page - 1})">&#8592; Prev</button>`
+        : `<button ${btnOff} disabled>&#8592; Prev</button>`;
+    const nextBtn = page < totalPages
+        ? `<button ${btnOn}  onclick="goSummaryPage(${page + 1})">Next &#8594;</button>`
+        : `<button ${btnOff} disabled>Next &#8594;</button>`;
+
+    const rangeEnd = Math.min(start + SUMMARY_PAGE_SIZE, allRows.length);
+    const paging = totalPages > 1 ? `
+    <div style="display:flex;align-items:center;justify-content:space-between;
+                flex-wrap:wrap;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid #e5e7eb">
+        ${prevBtn}
+        <span style="font-size:12px;color:#6b7280">
+            <strong style="color:#111827">Page ${page} of ${totalPages}</strong>
+            &nbsp;&mdash;&nbsp;showing ${(start+1).toLocaleString()}–${rangeEnd.toLocaleString()}
+            of ${allRows.length.toLocaleString()} items
+        </span>
+        ${nextBtn}
+    </div>` : `<p style="font-size:11px;color:#9ca3af;margin:8px 0 0">
+        ${allRows.length.toLocaleString()} item${allRows.length !== 1 ? 's' : ''} total
+    </p>`;
+
     return strip + `
     <p style="font-size:11px;color:#9ca3af;margin:0 0 8px">
-        Sorted by OBSL Miss descending &mdash; click any row to view full item detail
+        Sorted by OBSL Miss ↓ &mdash; click any row to drill into full item detail
     </p>
     <div style="overflow-x:auto;border-radius:10px;border:1px solid #e5e7eb">
         <table style="width:100%;border-collapse:collapse;font-family:inherit">
@@ -401,5 +450,6 @@ function buildSummaryModalBody(rows, label) {
             </tr></thead>
             <tbody>${tableRows}</tbody>
         </table>
-    </div>`;
+    </div>
+    ${paging}`;
 }
