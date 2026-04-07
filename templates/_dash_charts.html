@@ -185,7 +185,7 @@ function buildSummaryTab() {
         .map(([k,v]) => ({reason: k||'Unknown', count: v}))
         .sort((a,b) => b.count-a.count);
     return `
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+    <div id="ps-stat-cards" class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
         ${statCard('Total Exceptions',   N(S.total_misses),           null,                           'border-blue-600','text-blue-600')}
         ${statCard('OBSL Miss Units',    N(S.total_obsl_miss_units),  null,                           'border-red-600','text-red-600')}
         ${statCard('Putaway SLA Miss',   N(S.putaway_sla_miss_count), '&gt;8 hrs',                   'border-red-500','text-red-500')}
@@ -205,17 +205,14 @@ function buildSummaryTab() {
             'border-purple-500','text-purple-600')}
         ${statCard('Avg Gate\u2192Rcv',  F1(S.avg_gate_to_receiving_hours)+' hrs', null,             'border-blue-400','text-blue-500')}
     </div>
-    <div class="bg-white rounded-xl shadow p-5 mb-6">
-        <h3 class="font-bold text-gray-700 mb-1">Daily Trend &mdash;
+    <div id="ps-trend" class="bg-white rounded-xl shadow p-5 mb-6">
             OBSL Miss Units <span class="text-blue-600">(bars)</span> &amp;
             Exception Count <span class="text-yellow-600">(line)</span></h3>
         <p class="text-xs text-gray-400 mb-3">Hover bars and dots for exact values</p>
         ${buildTrendSVG(trend)}
     </div>
-    ${buildTUPSection()}
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-        <div class="bg-white rounded-xl shadow p-5">
-            <h3 class="font-bold text-gray-700 mb-1">Putaway SLA &mdash; Hours Over 8-hr Deadline</h3>
+    <div id="ps-tup">${buildTUPSection()}</div>
+    <div id="ps-sla-buckets" class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6"> &mdash; Hours Over 8-hr Deadline</h3>
             <p class="text-xs text-gray-400 mb-4">Each bar = % of <strong>all</strong> putaway SLA misses</p>
             ${buildBucketBars(buckets)}
         </div>
@@ -225,8 +222,7 @@ function buildSummaryTab() {
             ${buildBucketBars(dropBuckets)}
         </div>
     </div>
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-        <div class="bg-white rounded-xl shadow p-5" style="border-top:3px solid #7c3aed">
+    <div id="ps-channel" class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
             <h3 class="font-bold text-gray-700 mb-1">
                 <span style="color:#7c3aed">&#x25CF;</span>
                 Assembly Unload SLA Drop &mdash; Hours Over 72h TUP Deadline
@@ -243,9 +239,7 @@ function buildSummaryTab() {
             ${buildBucketBars(stapleDropBuckets)}
         </div>
     </div>
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-        <div class="bg-white rounded-xl shadow p-5">
-            <h3 class="font-bold text-gray-700 mb-4">Miss Reason Breakdown</h3>
+    <div id="ps-breakdown" class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
             ${cssBar(missBreak, 'bg-blue-500')}
         </div>
         <div class="bg-white rounded-xl shadow p-5">

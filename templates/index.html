@@ -62,6 +62,24 @@
             /* Page breaks */
             .print-break  { page-break-before: always; }
 
+            /* Keep each stat card and chart card from splitting mid-element */
+            #tab-summary .rounded-xl { break-inside: avoid; }
+
+            /* Stat cards grid: keep all 8 together on page 1 */
+            #ps-stat-cards { break-inside: avoid; }
+
+            /* Force new page before each major section */
+            #ps-tup         { break-before: page; }
+            #ps-sla-buckets { break-before: page; }
+            #ps-breakdown   { break-before: page; }
+
+            /* Keep each 2-col grid row together where possible */
+            #ps-channel,
+            #ps-breakdown { break-inside: avoid; }
+
+            /* Headings stay with their content below */
+            #tab-summary h3 { break-after: avoid; }
+
             /* Ensure SVGs/tables don't clip */
             svg     { max-width: 100% !important; overflow: visible !important; }
         }
