@@ -306,6 +306,100 @@ function buildModalBody(recs) {
 }
 
 // Expose globally so inline onclick handlers can reach it
-window.openItemModal  = openItemModal;
-window.closeItemModal = closeItemModal;
-window.printModalItem = printModalItem;
+window.openItemModal    = openItemModal;
+window.closeItemModal   = closeItemModal;
+window.printModalItem   = printModalItem;
+window.openSummaryModal = openSummaryModal;
+
+// ── Summary-card drilldown modal ────────────────────────────────────────────────
+const SUMMARY_FILTERS = {
+    all:             r => true,
+    putaway_sla:     r => r.putaway_sla_miss,
+    assembly_unload: r => r.unload_sla_drop_miss && (r.channel||'').toUpperCase() === 'ASSEMBLY',
+    staple_unload:   r => r.unload_sla_drop_miss && (r.channel||'').toUpperCase() === 'STAPLE',
+    rdc_workload:    r => (r.miss_reason||'').toUpperCase().includes('WORKLOAD'),
+};
+
+function openSummaryModal(filterKey, label) {
+    const filterFn = SUMMARY_FILTERS[filterKey] || SUMMARY_FILTERS.all;
+    const filtered = groupedRecords.filter(filterFn)
+        .sort((a, b) => (b.obsl_miss || 0) - (a.obsl_miss || 0));
+
+    const modal    = document.getElementById('item-modal');
+    const card     = document.getElementById('modal-card');
+
+    document.getElementById('modal-subtitle').textContent = `DC ${DC_NUMBER} — Summary Drilldown`;
+    document.getElementById('modal-title').textContent    = label;
+    document.getElementById('modal-body').innerHTML       = buildSummaryModalBody(filtered, label);
+
+    modal.style.display = 'block';
+    document.body.style.overflow = 'hidden';
+    card.focus();
+}
+
+function buildSummaryModalBody(rows, label) {
+    if (!rows.length) return '<p style="padding:20px;color:#6b7280">No records match this filter.</p>';
+
+    const avg    = arr => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : null;
+    const totOBSL = rows.reduce((s, r) => s + (r.obsl_miss || 0), 0);
+    const totStores = new Set(records.filter(
+        r => rows.some(g => g.item_number === r.item_number && g.review_date === r.review_date)
+    ).map(r => r.store_number)).size;
+
+    // Quick-stat strip
+    const qCard = (lbl, val, color) =>
+        `<div style="background:#f9fafb;border-radius:8px;padding:10px 14px;flex:1;min-width:110px">
+            <p style="margin:0;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:${color}">${lbl}</p>
+            <p style="margin:2px 0 0;font-size:20px;font-weight:900;color:#111">${val}</p>
+         </div>`;
+
+    const strip = `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px">
+        ${qCard('Items', N(rows.length), '#1d4ed8')}
+        ${qCard('OBSL Miss Units', N(totOBSL), '#991b1b')}
+        ${qCard('Stores Affected', N(totStores), '#065f46')}
+    </div>`;
+
+    // Table
+    const th = t => `<th style="padding:8px 10px;text-align:left;font-size:10px;font-weight:700;
+        text-transform:uppercase;letter-spacing:.04em;color:#6b7280;
+        white-space:nowrap;background:#f9fafb;border-bottom:2px solid #e5e7eb">${t}</th>`;
+
+    const tableRows = rows.map(r => {
+        const g2r = r.gate_to_receiving_hours;
+        const r2p = r.receiving_to_putaway_hours;
+        const slaFlags = [
+            r.putaway_sla_miss     ? '<span style="background:#fee2e2;color:#b91c1c;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">PUT&gt;8h</span>'  : '',
+            r.unload_sla_drop_miss ? '<span style="background:#fef9c3;color:#92400e;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">DROP SLA</span>' : '',
+            r.unload_sla_live_miss ? '<span style="background:#ffedd5;color:#c2410c;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">LIVE&gt;4h</span>' : '',
+        ].filter(Boolean).join(' ') || '<span style="color:#d1d5db">—</span>';
+
+        return `<tr style="border-bottom:1px solid #f3f4f6;cursor:pointer" onclick="openItemModal('${esc(r.item_number)}')" title="Click for full item detail">
+            <td style="padding:8px 10px;font-size:12px;white-space:nowrap">${esc(r.review_date||'—')}</td>
+            <td style="padding:8px 10px">
+                <span style="font-size:12px;font-weight:700;color:#0053e2;text-decoration:underline">${esc(r.item_number)}</span>
+            </td>
+            <td style="padding:8px 10px;font-size:12px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.item_description)}">${esc(r.item_description||'—')}</td>
+            <td style="padding:8px 10px;font-size:12px;text-align:center">${N(r.stores_affected)}</td>
+            <td style="padding:8px 10px;font-size:13px;font-weight:800;color:#b91c1c;text-align:right">${N(r.obsl_miss)}</td>
+            <td style="padding:8px 10px;font-size:11px;color:#374151">${esc(r.miss_sub_reason||r.miss_reason||'—')}</td>
+            <td style="padding:8px 10px;font-size:12px;text-align:right;${g2r>48?'color:#c2410c;font-weight:700':''}">${F1(g2r)}</td>
+            <td style="padding:8px 10px;font-size:12px;text-align:right;${r2p>8?'color:#b91c1c;font-weight:700':''}">${F1(r2p)}</td>
+            <td style="padding:8px 10px">${slaFlags}</td>
+        </tr>`;
+    }).join('');
+
+    return strip + `
+    <p style="font-size:11px;color:#9ca3af;margin:0 0 8px">
+        Sorted by OBSL Miss descending &mdash; click any row to view full item detail
+    </p>
+    <div style="overflow-x:auto;border-radius:10px;border:1px solid #e5e7eb">
+        <table style="width:100%;border-collapse:collapse;font-family:inherit">
+            <thead><tr>
+                ${th('Date')} ${th('Item #')} ${th('Description')}
+                ${th('Stores')} ${th('OBSL Miss')} ${th('Sub Reason')}
+                ${th('Gate→Rcv h')} ${th('Rcv→Put h')} ${th('SLA Flags')}
+            </tr></thead>
+            <tbody>${tableRows}</tbody>
+        </table>
+    </div>`;
+}

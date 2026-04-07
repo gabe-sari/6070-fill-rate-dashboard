@@ -27,9 +27,18 @@ const F1      = v  => v  == null ? 'N/A' : Number(v).toFixed(1);
 const esc     = s  => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const fmtDate = d  => d ? d.slice(5) : '\u2014';  // MM-DD from YYYY-MM-DD
 
-function statCard(label, value, sub, border, text) {
-    return `<div class="rounded-xl border-2 ${border} p-4 bg-white">
-        <div class="text-xs font-bold uppercase tracking-wider ${text}">${label}</div>
+function statCard(label, value, sub, border, text, onclick='') {
+    const clickAttrs = onclick
+        ? `onclick="${onclick}" tabindex="0" role="button"
+           onkeydown="if(event.key==='Enter'||event.key===' ')${onclick}"
+           title="Click to view detail"`
+        : '';
+    const clickCls = onclick
+        ? 'cursor-pointer hover:shadow-lg hover:-translate-y-0.5 transition-all select-none'
+        : '';
+    return `<div class="rounded-xl border-2 ${border} p-4 bg-white ${clickCls}" ${clickAttrs}>
+        <div class="text-xs font-bold uppercase tracking-wider ${text}">${label}${
+            onclick ? ' <span style="font-size:9px;opacity:.6">&nearr;</span>' : ''}</div>
         <div class="text-3xl font-black text-gray-800 mt-1">${value}</div>
         ${sub ? `<div class="text-xs text-gray-400 mt-1">${sub}</div>` : ''}
     </div>`;
