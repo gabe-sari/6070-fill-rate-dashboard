@@ -26,6 +26,27 @@
         #loading { display: none; }
         #loading.active { display: flex; }
 
+        /* ── Hover definition tooltips ─────────────────────────────────────────── */
+        .def-tip {
+            border-bottom: 1px dotted #9ca3af;
+            cursor: help;
+        }
+        #tooltip-box {
+            position: fixed;
+            z-index: 9997;
+            max-width: 300px;
+            background: #1f2937;
+            color: #f9fafb;
+            font-size: 11px;
+            line-height: 1.5;
+            padding: 7px 11px;
+            border-radius: 7px;
+            pointer-events: none;
+            box-shadow: 0 4px 16px rgba(0,0,0,.35);
+            display: none;
+            word-wrap: break-word;
+        }
+
         /* ── Print / Save as PDF ───────────────────────────────────────────────── */
         #print-header { display: none; }
 
@@ -400,6 +421,9 @@
         if (e) e.value = fmt(sun);
     })();
     </script>
+
+<!-- Floating tooltip box - positioned by JS event delegation -->
+<div id="tooltip-box" role="tooltip"></div>
 
 </body>
 </html>

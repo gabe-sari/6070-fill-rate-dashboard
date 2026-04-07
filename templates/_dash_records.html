@@ -1,3 +1,74 @@
+// ── Miss Reason / Sub-Reason definition lookup ───────────────────────────────────
+const MISS_DEFS = {
+    // ─ DC Ops sub-reasons ──────────────────────────────────────────────────
+    'dc ops - staple':           'Inventory on hand at the DC was greater than demand for the day, but some orders were still not able to be filled',
+    'dc ops - assembly':         'Missed Assembly Orders resulting from undefined RCA',
+    'scratches':                 'Orders dropped to DC that were outed and not filled by Automation',
+    'gdc outs':                  'DC outed the product after billing due to no inventory found',
+    'rdc voids':                 'DC voided the product after production',
+    'frozen slot - sym':         'Orders outed due to frozen slots related to automation or retrofits. (SYM)',
+    'dc outs':                   'DC outed the product after billing due to no inventory found',
+    'quantity cuts':             'Cases deleted by the DC after being billed due to an operational constraint',
+    'true outs':                 'Cases deleted and inventory adjusted by the DC after being billed due to no inventory found',
+    'frozen slot - ho':          'Orders outed on items frozen at Home Office direction. (RTV, RFS, HLD, HO)',
+    'frozen slot - dc':          'Orders outed due to slots frozen at DC direction. (PRO, CYC, LOS, ASSOC)',
+    // ─ Outbound Capacity sub-reasons ────────────────────────────────────────
+    'shaving - user deletes':    'Orders dropped to DC that were Deleted by DC Operations prior to billing and includes orders deleted using the shave tool. These are generally due to orders exceeding forecasted demand causing labor constraints',
+    'shaving':                   'Orders dropped to DC that were Deleted by DC Operations prior to billing. These are generally due to orders exceeding forecasted demand causing labor constraints',
+    'capping - dc controllable': 'Not enough outbound labor capacity to process all cases ordered for the day',
+    'shaving - auto deletes':    'Orders dropped to DC that were Deleted by ATLAS prior to billing',
+    // ─ RDC Workload ───────────────────────────────────────────────────────
+    'rdc workload not complete': 'DC workload not complete under 30 hours from TMS label creation',
+    // ─ Receipt Capacity ─────────────────────────────────────────────────
+    'receipt capacity':          'PO MABD moved by Scheduler due to DC capacity constraints',
+    // ─ Receipt Timing sub-reasons ────────────────────────────────────────
+    'unload sla drop':           "PO's on yard on a Drop trailer, not unloaded within SLA",
+    'unload sla live':           "PO's on yard on a Live trailer, not unloaded within SLA",
+    'putaway sla':               "Received PO's not put away to slots within SLA (Only applicable to RDC Network)",
+    'receipt timing':            'Available inventory would have been enough had scheduled orders been received prior to the start of order filling (Not in use after FY24-Wk 45)',
+    'unload sla':                "PO's on yard not unloaded within SLA (Not in use after FY25-Wk 06)",
+};
+
+/** Wrap text in a tooltip span if a definition exists, else plain-escape it. */
+function tipWrap(text) {
+    if (!text) return '\u2014';
+    const def = MISS_DEFS[String(text).toLowerCase().trim()];
+    if (!def) return esc(text);
+    return `<span class="def-tip" data-tip="${esc(def)}">${esc(text)}</span>`;
+}
+
+/** One-time setup: event delegation on #tab-records for data-tip spans. */
+function initTooltipListeners() {
+    const box  = document.getElementById('tooltip-box');
+    const root = document.getElementById('tab-records');
+    if (!box || !root || root._tipBound) return;
+    root._tipBound = true;
+
+    const OFFSET = 14; // px gap above cursor
+    root.addEventListener('mouseover', e => {
+        const el = e.target.closest('[data-tip]');
+        if (!el) return;
+        box.textContent   = el.dataset.tip;
+        box.style.display = 'block';
+    });
+    root.addEventListener('mousemove', e => {
+        if (box.style.display === 'none') return;
+        // Keep tooltip above cursor; flip below if near top of viewport
+        const bh = box.offsetHeight;
+        let top  = e.clientY - bh - OFFSET;
+        if (top < 6) top = e.clientY + OFFSET;
+        let left = e.clientX - box.offsetWidth / 2;
+        left = Math.max(8, Math.min(left, window.innerWidth - box.offsetWidth - 8));
+        box.style.top  = top  + 'px';
+        box.style.left = left + 'px';
+    });
+    root.addEventListener('mouseout', e => {
+        if (!e.target.closest('[data-tip]')) return;
+        box.style.display = 'none';
+    });
+    root.addEventListener('mouseleave', () => { box.style.display = 'none'; });
+}
+
 // ── Group store-level records into one row per (item, date) ──────────────────
 function groupByItemDate(recs) {
     const map = new Map();
@@ -153,8 +224,8 @@ function renderTableBody() {
             <span class="inline-block bg-gray-100 text-gray-600 text-xs font-semibold px-2 py-0.5 rounded-full">${r.stores_affected}</span>
         </td>
         <td class="px-3 py-2 text-right font-bold text-red-700">${N(r.obsl_miss)}</td>
-        <td class="px-3 py-2 text-xs">${esc(r.miss_reason ?? '')}</td>
-        <td class="px-3 py-2 text-xs">${esc(r.miss_sub_reason ?? '')}</td>
+        <td class="px-3 py-2 text-xs">${tipWrap(r.miss_reason)}</td>
+        <td class="px-3 py-2 text-xs">${tipWrap(r.miss_sub_reason)}</td>
         <td class="px-3 py-2">${ghdBadge(r.ghd_type)}</td>
         <td class="px-3 py-2">${channelBadge(r.channel)}</td>
         <td class="px-3 py-2 text-xs">${esc(r.pack_type ?? '\u2014')}</td>
@@ -305,7 +376,7 @@ function buildRecordsTab() {
     const headers = COLS.map(c =>
         `<th class="${thCls}" data-sort-col="${c.key}">${c.label}<span class="sort-arrow text-gray-400"> &#x25B2;</span></th>`
     ).join('');
-    return `
+    const _recHtml = `
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
             <p class="text-sm text-gray-700 font-semibold">
@@ -364,4 +435,6 @@ function buildRecordsTab() {
         </div>
     </div>
     <div id="rec-pagination"></div>`;
+    setTimeout(initTooltipListeners, 0);
+    return _recHtml;
 }
