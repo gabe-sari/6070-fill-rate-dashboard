@@ -43,9 +43,9 @@
             /* Show print header */
             #print-header { display: block !important; }
 
-            /* Show both tabs simultaneously */
+            /* Show only Summary tab — Records excluded from PDF */
             #tab-summary  { display: block !important; }
-            #tab-records  { display: block !important; }
+            #tab-records  { display: none !important; }
 
             /* Sidebar off */
             .print-hide { display: none !important; }
@@ -60,16 +60,10 @@
             .rounded-xl { border-radius: 4px !important; }
 
             /* Page breaks */
-            #tab-records  { page-break-before: always; }
             .print-break  { page-break-before: always; }
 
             /* Ensure SVGs/tables don't clip */
             svg     { max-width: 100% !important; overflow: visible !important; }
-            table   { width: 100% !important; font-size: 9pt !important; }
-            th, td  { padding: 3px 6px !important; }
-
-            /* Show all table rows (pagination hidden) */
-            #rec-tbody tr { display: table-row !important; }
         }
     </style>
 </head>

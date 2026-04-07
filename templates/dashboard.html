@@ -62,13 +62,6 @@ function cssBar(items, color, valueKey='count') {
 
 // ── Print / Save as PDF ────────────────────────────────────────────────────────────────
 function printDashboard() {
-    // Expand pagination so ALL records appear in the printed table
-    const savedPageSize = PAGE_SIZE;
-    const savedPage     = currentPage;
-    PAGE_SIZE   = 999999;
-    currentPage = 1;
-    renderTableBody();
-
     // Populate the print-only header
     const dateRange = trend.length
         ? trend[0].date + ' \u2013 ' + trend[trend.length - 1].date
@@ -102,11 +95,6 @@ function printDashboard() {
     }
 
     window.print();
-
-    // Restore pagination after the print dialog closes
-    PAGE_SIZE   = savedPageSize;
-    currentPage = savedPage;
-    renderTableBody();
 }
 window.printDashboard = printDashboard;
 
