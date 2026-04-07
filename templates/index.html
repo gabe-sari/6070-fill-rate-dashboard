@@ -30,6 +30,12 @@
         #print-header { display: none; }
 
         @media print {
+            /* Force full color output -- without this browsers strip
+               background colors, colored borders, and SVG fills */
+            *, *::before, *::after {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
             /* Hide all chrome */
             header, main > .bg-white, #loading, .no-print,
             .tab-btn, #print-pdf-btn,
