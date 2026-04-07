@@ -28,13 +28,28 @@
                     <p id="modal-subtitle" style="color:rgba(255,255,255,0.7);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin:0 0 2px"></p>
                     <h2 id="modal-title" style="color:#fff;font-size:17px;font-weight:900;margin:0;line-height:1.3"></h2>
                 </div>
-                <button id="modal-close-btn"
-                        aria-label="Close item detail"
-                        style="flex-shrink:0;background:rgba(255,255,255,0.15);border:none;color:#fff;
-                               border-radius:8px;width:32px;height:32px;font-size:18px;cursor:pointer;
-                               display:flex;align-items:center;justify-content:center;line-height:1">
-                    &times;
-                </button>
+                <div style="display:flex;gap:8px;align-items:center;flex-shrink:0">
+                    <button id="modal-print-btn"
+                            aria-label="Print item detail"
+                            onclick="printModalItem()"
+                            style="background:rgba(255,255,255,0.15);border:none;color:#fff;
+                                   border-radius:8px;padding:0 12px;height:32px;font-size:12px;
+                                   font-weight:700;cursor:pointer;display:flex;align-items:center;
+                                   gap:6px;white-space:nowrap">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
+                            <path d="M2.5 8a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1z"/>
+                            <path d="M5 1a2 2 0 0 0-2 2v2H2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1v1a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-1h1a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1V3a2 2 0 0 0-2-2H5zM4 3a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2H4V3zm1 5a2 2 0 0 0-2 2v1H2a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v-1a2 2 0 0 0-2-2H5zm7 2v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1z"/>
+                        </svg>
+                        Save as PDF
+                    </button>
+                    <button id="modal-close-btn"
+                            aria-label="Close item detail"
+                            style="background:rgba(255,255,255,0.15);border:none;color:#fff;
+                                   border-radius:8px;width:32px;height:32px;font-size:18px;cursor:pointer;
+                                   display:flex;align-items:center;justify-content:center;line-height:1">
+                        &times;
+                    </button>
+                </div>
             </div>
             <!-- Body -->
             <div id="modal-body" style="padding:20px"></div>
@@ -76,6 +91,73 @@ function openItemModal(itemNumber) {
 function closeItemModal() {
     document.getElementById('item-modal').style.display = 'none';
     document.body.style.overflow = '';
+}
+
+function printModalItem() {
+    const subtitle = document.getElementById('modal-subtitle').textContent;
+    const title    = document.getElementById('modal-title').textContent;
+    const bodyHTML = document.getElementById('modal-body').innerHTML;
+
+    const win = window.open('', '_blank', 'width=1000,height=750');
+    win.document.write(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>${title} &mdash; RDC Fill Rate</title>
+<style>
+    *, *::before, *::after {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        box-sizing: border-box;
+    }
+    body   { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+             margin: 0; padding: 0; background: #fff; color: #111827; }
+    /* Print header */
+    .ph    { background: #0053e2; color: #fff; padding: 16px 24px;
+             display: flex; align-items: flex-start; justify-content: space-between;
+             gap: 12px; }
+    .ph-sub { font-size: 10px; font-weight: 700; text-transform: uppercase;
+              letter-spacing: .06em; color: rgba(255,255,255,.7); margin: 0 0 2px; }
+    .ph-title { font-size: 17px; font-weight: 900; margin: 0; line-height: 1.3; }
+    .ph-meta  { font-size: 10px; color: rgba(255,255,255,.65); text-align: right;
+                white-space: nowrap; }
+    .body  { padding: 20px 24px; }
+    /* Keep stat/flag blocks intact across pages */
+    table  { border-collapse: collapse; width: 100%; font-size: 11px; }
+    th, td { padding: 6px 9px; }
+    th     { text-align: left; background: #f9fafb; border-bottom: 2px solid #e5e7eb;
+             font-size: 9px; font-weight: 700; text-transform: uppercase;
+             letter-spacing: .04em; color: #6b7280; white-space: nowrap; }
+    tr     { border-bottom: 1px solid #f3f4f6; }
+    @media print {
+        @page  { margin: 1.4cm 1.5cm; }
+        .no-print { display: none !important; }
+        table  { font-size: 9px; }
+        th, td { padding: 4px 7px; }
+    }
+</style>
+</head>
+<body>
+<div class="ph">
+    <div>
+        <p class="ph-sub">${subtitle}</p>
+        <h1 class="ph-title">${title}</h1>
+    </div>
+    <div class="ph-meta">
+        RDC Fill Rate &mdash; Item Detail<br>
+        DC ${DC_NUMBER}<br>
+        ${new Date().toLocaleString()}
+    </div>
+</div>
+<div class="body">${bodyHTML}</div>
+<script>
+    window.onload = function() {
+        window.print();
+        window.onafterprint = function() { window.close(); };
+    };
+<\/script>
+</body></html>`);
+    win.document.close();
 }
 
 function buildModalBody(recs) {
@@ -226,3 +308,4 @@ function buildModalBody(recs) {
 // Expose globally so inline onclick handlers can reach it
 window.openItemModal  = openItemModal;
 window.closeItemModal = closeItemModal;
+window.printModalItem = printModalItem;
