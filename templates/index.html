@@ -25,6 +25,52 @@
         @keyframes spin { to { transform: rotate(360deg); } }
         #loading { display: none; }
         #loading.active { display: flex; }
+
+        /* ── Print / Save as PDF ───────────────────────────────────────────────── */
+        #print-header { display: none; }
+
+        @media print {
+            /* Hide all chrome */
+            header, main > .bg-white, #loading, .no-print,
+            .tab-btn, #print-pdf-btn,
+            [data-tab-bar], [id^="f-"], .tup-filter-btn,
+            #channel-select, #sub-reason-select,
+            #col-toggle-btn, #col-toggle-menu,
+            #rec-export-btn, #rec-pagination,
+            #active-filter-badge
+            { display: none !important; }
+
+            /* Show print header */
+            #print-header { display: block !important; }
+
+            /* Show both tabs simultaneously */
+            #tab-summary  { display: block !important; }
+            #tab-records  { display: block !important; }
+
+            /* Sidebar off */
+            .print-hide { display: none !important; }
+
+            /* Full width for main content */
+            .flex.gap-5.items-start { display: block !important; }
+            .flex-1.min-w-0 { width: 100% !important; }
+
+            /* Cleaner cards */
+            .shadow, .shadow-lg { box-shadow: none !important; }
+            body { background: white !important; }
+            .rounded-xl { border-radius: 4px !important; }
+
+            /* Page breaks */
+            #tab-records  { page-break-before: always; }
+            .print-break  { page-break-before: always; }
+
+            /* Ensure SVGs/tables don't clip */
+            svg     { max-width: 100% !important; overflow: visible !important; }
+            table   { width: 100% !important; font-size: 9pt !important; }
+            th, td  { padding: 3px 6px !important; }
+
+            /* Show all table rows (pagination hidden) */
+            #rec-tbody tr { display: table-row !important; }
+        }
     </style>
 </head>
 <body class="bg-wgray-5 min-h-screen">

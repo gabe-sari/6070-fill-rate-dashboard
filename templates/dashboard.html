@@ -60,18 +60,78 @@ function cssBar(items, color, valueKey='count') {
 {% include '_dash_sidebar.html' %}
 {% include '_dash_modal.html' %}
 
-// ── Assemble full dashboard ─────────────────────────────────────────────────────────────────
+// ── Print / Save as PDF ────────────────────────────────────────────────────────────────
+function printDashboard() {
+    // Expand pagination so ALL records appear in the printed table
+    const savedPageSize = PAGE_SIZE;
+    const savedPage     = currentPage;
+    PAGE_SIZE   = 999999;
+    currentPage = 1;
+    renderTableBody();
+
+    // Populate the print-only header
+    const dateRange = trend.length
+        ? trend[0].date + ' \u2013 ' + trend[trend.length - 1].date
+        : 'N/A';
+    const hdr = document.getElementById('print-header');
+    if (hdr) {
+        hdr.innerHTML = `
+        <div style="border-bottom:2px solid #0053e2;padding-bottom:10px;margin-bottom:16px">
+            <div style="display:flex;align-items:center;gap:12px">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="32" height="32">
+                    <g stroke="#FFC220" stroke-width="13" stroke-linecap="round" fill="none" transform="translate(50,50)">
+                        <line x1="0" y1="-20" x2="0" y2="-38" transform="rotate(0)"/>
+                        <line x1="0" y1="-20" x2="0" y2="-38" transform="rotate(60)"/>
+                        <line x1="0" y1="-20" x2="0" y2="-38" transform="rotate(120)"/>
+                        <line x1="0" y1="-20" x2="0" y2="-38" transform="rotate(180)"/>
+                        <line x1="0" y1="-20" x2="0" y2="-38" transform="rotate(240)"/>
+                        <line x1="0" y1="-20" x2="0" y2="-38" transform="rotate(300)"/>
+                    </g>
+                </svg>
+                <div>
+                    <div style="font-size:16pt;font-weight:900;color:#0053e2">RDC Fill Rate &mdash; E2E Exception Report</div>
+                    <div style="font-size:10pt;color:#555;margin-top:2px">
+                        DC ${DC_NUMBER} &nbsp;&bull;&nbsp; ${dateRange}
+                        &nbsp;&bull;&nbsp; Exceptions: ${N(S.total_misses)}
+                        &nbsp;&bull;&nbsp; OBSL Miss: ${N(S.total_obsl_miss_units)}
+                        &nbsp;&bull;&nbsp; Generated: ${new Date().toLocaleString()}
+                    </div>
+                </div>
+            </div>
+        </div>`;
+    }
+
+    window.print();
+
+    // Restore pagination after the print dialog closes
+    PAGE_SIZE   = savedPageSize;
+    currentPage = savedPage;
+    renderTableBody();
+}
+window.printDashboard = printDashboard;
+
 const tabBtnCls  = 'tab-btn px-6 py-2.5 font-semibold text-sm rounded-t-lg border-b-2 transition-colors';
 const tabActive  = 'bg-white text-blue-600 border-blue-600';
 const tabInactive = 'bg-gray-100 text-gray-500 border-transparent hover:text-gray-700';
 
 const html = `
+<div id="print-header"></div>
 <div class="flex gap-5 items-start">
     <!-- Main tabs -->
     <div class="flex-1 min-w-0">
-        <div class="flex gap-1 mb-0">
+        <div class="flex gap-1 mb-0 items-end" data-tab-bar>
             <button class="${tabBtnCls} ${tabActive}"   data-tab="summary">Summary</button>
             <button class="${tabBtnCls} ${tabInactive}" data-tab="records">Records (${groupedRecords.length.toLocaleString()} items)</button>
+            <div class="ml-auto mb-0.5 no-print">
+                <button id="print-pdf-btn" onclick="printDashboard()"
+                    class="flex items-center gap-2 px-4 py-2 bg-white border-2 border-wblue-100 text-wblue-100 font-semibold text-sm rounded-lg hover:bg-wblue-100 hover:text-white transition-colors shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                        <path d="M2.5 8a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1z"/>
+                        <path d="M5 1a2 2 0 0 0-2 2v2H2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1v1a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-1h1a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1V3a2 2 0 0 0-2-2H5zM4 3a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2H4V3zm1 5a2 2 0 0 0-2 2v1H2a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v-1a2 2 0 0 0-2-2H5zm7 2v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1z"/>
+                    </svg>
+                    Save as PDF
+                </button>
+            </div>
         </div>
         <div class="bg-white border-t-2 border-blue-600 rounded-b-xl rounded-tr-xl shadow p-6">
             <div id="tab-summary">${buildSummaryTab()}</div>
@@ -79,7 +139,7 @@ const html = `
         </div>
     </div>
     <!-- Wolfpack sidebar -->
-    ${buildSidebar()}
+    <div class="print-hide">${buildSidebar()}</div>
 </div>`;
 
 document.getElementById('dashboard-content').innerHTML = html;

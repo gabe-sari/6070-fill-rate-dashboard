@@ -80,8 +80,8 @@ const COLS = [
     { key:'tup_to_received_hours',      label:'TUP\u2192Rcv (h)', type:'num' },
 ];
 
-// ── Sort + filter state ─────────────────────────────────────────────────────────────
-const PAGE_SIZE = 25;
+// ── Sort + filter state ───────────────────────────────────────────────────
+let PAGE_SIZE = 25;  // mutable so printDashboard() can expand to show all rows
 let currentPage     = 1;
 let sortCol         = 'obsl_miss', sortDir = 'desc';
 let tupFilter       = 'all'; // 'all' | 'within' | 'late' | 'none'
