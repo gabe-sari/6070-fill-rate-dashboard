@@ -13,7 +13,7 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Form
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.middleware.cors import CORSMiddleware
@@ -374,6 +374,43 @@ async def health_check():
         "gdp_token_configured": bool(_get_gdp_token()),
         "timestamp": datetime.now().isoformat()
     }
+
+
+@app.post("/export-html")
+async def export_html(request: Request):
+    """Render a fully self-contained dashboard HTML file for sharing.
+
+    The browser POSTs the live dashboard payload (same JSON that was used
+    to build the interactive view).  We re-render it into export.html and
+    return it as a downloadable attachment — no server state required.
+    """
+    try:
+        payload    = await request.json()
+        data       = payload.get("data")       or {}
+        dc_number  = payload.get("dc_number")  or "—"
+        exported_at = datetime.now().strftime("%B %d, %Y  %I:%M %p")
+
+        html = templates.TemplateResponse(
+            "export.html",
+            {
+                "request":     request,
+                "data":        data,
+                "dc_number":   dc_number,
+                "exported_at": exported_at,
+            },
+        ).body.decode("utf-8")
+
+        date_slug = datetime.now().strftime("%Y%m%d_%H%M")
+        filename  = f"RDC_FillRate_DC{dc_number}_{date_slug}.html"
+
+        return Response(
+            content=html,
+            media_type="text/html",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+    except Exception as exc:
+        logger.error(f"export-html error: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc))
 
 
 @app.post("/api/update-token")
