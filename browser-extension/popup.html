@@ -111,7 +111,7 @@
   <span class="dog">&#x1F436;</span>
   <div>
     <h1>RDC Token Sync</h1>
-    <p>Auto-syncs GDP session to dashboard</p>
+    <p>GDP token &amp; AIS trailer session</p>
   </div>
 </header>
 
@@ -129,11 +129,29 @@
   <!-- Token status -->
   <div class="card">
     <div class="row">
-      <span class="label">Last Token Synced</span>
+      <span class="label">GDP SSOTOKEN</span>
       <span id="token-badge" class="badge gray">Waiting…</span>
     </div>
     <div class="mono" id="token-preview">— no token seen yet —</div>
     <div class="timestamp" id="token-time"></div>
+  </div>
+
+  <!-- AIS Looker Cookie status -->
+  <div class="card">
+    <div class="row">
+      <span class="label">&#x1F69A; AIS Trailer Cookie</span>
+      <span id="ais-badge" class="badge gray">Waiting…</span>
+    </div>
+    <div class="mono" id="ais-preview">— not synced yet —</div>
+    <div class="timestamp" id="ais-time"></div>
+    <button class="btn" id="ais-sync-btn"
+      style="margin-top:8px;background:#2a8703;font-size:11px;padding:6px">
+      &#x1F504; Sync Trailer Cookie Now
+    </button>
+    <div id="ais-sync-status" style="font-size:11px;margin-top:4px;color:#888;"></div>
+    <div style="font-size:10px;color:#aaa;margin-top:4px;">
+      Visits to <em>gdp.walmart.com/supply-chain-ais</em> auto-sync.
+    </div>
   </div>
 
   <!-- Test ping button -->

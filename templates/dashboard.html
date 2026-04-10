@@ -171,17 +171,21 @@ async function lookupTrailers() {
         });
         if (resp.status === 400) {
             const err = await resp.json();
-            alert('⚠️ ' + (err.detail || 'No Looker cookie saved. Paste it in the AIS panel first.'));
+            alert('⚠️ ' + (err.detail || 'No cookie saved. Paste the full Cookie header from the Network tab first.'));
             return;
         }
         if (resp.status === 401) {
             const err = await resp.json();
-            alert('🔐 Session expired: ' + (err.detail || 'Please paste a fresh rack.session cookie.'));
+            alert('🔐 ' + (err.detail || 'Session expired — paste a fresh Cookie header from the Network tab.'));
             return;
         }
         if (!resp.ok) {
-            const err = await resp.json().catch(() => ({ detail: `HTTP ${resp.status}` }));
-            alert('Lookup failed: ' + (err.detail || resp.statusText));
+            const data403 = await resp.json().catch(() => ({ detail: `HTTP ${resp.status}` }));
+            if (resp.status === 403) {
+                alert('⚠️ CSRF check failed (HTTP 403).\n\nYou need the FULL Cookie header from the Network tab — not just rack.session.\n\nF12 → Network → any lookersc.walmart.com request → Request Headers → Cookie → Copy value.\n\n' + (data403.detail || ''));
+            } else {
+                alert('Lookup failed: ' + (data403.detail || resp.statusText));
+            }
             return;
         }
         const data = await resp.json();

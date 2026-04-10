@@ -202,36 +202,39 @@
                 <div class="border-2 border-wgreen-100 rounded-xl p-5" id="ais-cookie-panel">
                     <h3 class="font-bold text-lg text-wgreen-100 mb-1 flex items-center gap-2">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
-                            <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8z"/>
-                            <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>
+                            <path d="M0 3.5A1.5 1.5 0 0 1 1.5 2h9A1.5 1.5 0 0 1 12 3.5V5h1.02a1.5 1.5 0 0 1 1.17.563l1.481 1.85a1.5 1.5 0 0 1 .329.938V10.5a1.5 1.5 0 0 1-1.5 1.5H14a2 2 0 1 1-4 0H5a2 2 0 1 1-3.998-.085A1.5 1.5 0 0 1 0 10.5v-7zm1.294 7.456A2 2 0 0 1 4.732 11h5.536a2.01 2.01 0 0 1 .732-.732V3.5a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v7a.5.5 0 0 0 .294.456zM12 10a2 2 0 0 1 1.732 1h.768a.5.5 0 0 0 .5-.5V8.35a.5.5 0 0 0-.11-.312l-1.48-1.85A.5.5 0 0 0 13.02 6H12v4zm-9 1a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm9 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/>
                         </svg>
                         AIS Trailer Lookup
                     </h3>
                     <div id="ais-status" class="text-xs font-semibold px-2 py-1 rounded-full inline-block mb-3 bg-wgray-50 text-wgray-100">Checking&hellip;</div>
-                    <p class="text-xs text-wgray-160 mb-3">
-                        Paste your <code class="bg-wgray-10 px-1 rounded">rack.session</code> cookie from
-                        <code>lookersc.walmart.com</code> to enable Trailer ID lookup on the dashboard.
+                    <p class="text-xs text-wgray-160 mb-2">
+                        The <strong>browser extension</strong> auto-syncs your
+                        <code class="bg-wgray-10 px-1 rounded">rack.session</code> cookie &mdash;
+                        just visit <a href="https://gdp.walmart.com/supply-chain-ais" target="_blank" class="underline text-wblue-100">supply-chain-ais</a>
+                        and click <strong>Sync Trailer Cookie Now</strong> in the extension popup.
                     </p>
-                    <details class="mb-3">
-                        <summary class="text-xs text-wblue-100 cursor-pointer font-semibold">How to get the cookie &rsaquo;</summary>
-                        <ol class="text-xs text-wgray-160 mt-2 space-y-1 list-decimal list-inside leading-5">
-                            <li>Go to <a href="https://gdp.walmart.com/supply-chain-ais" target="_blank" class="underline text-wblue-100">gdp.walmart.com/supply-chain-ais</a></li>
-                            <li>Press <kbd class="bg-wgray-50 px-1 rounded">F12</kbd> &rarr; <strong>Application</strong> tab</li>
-                            <li>Cookies &rarr; <strong>lookersc.walmart.com</strong></li>
-                            <li>Find <strong>rack.session</strong> &rarr; copy the Value</li>
-                        </ol>
+                    <details class="mb-0">
+                        <summary class="text-xs text-wblue-100 cursor-pointer font-semibold">No extension? Manual paste &rsaquo;</summary>
+                        <div class="mt-2">
+                            <ol class="text-xs text-wgray-160 mb-2 space-y-1 list-decimal list-inside leading-5">
+                                <li>Go to <a href="https://gdp.walmart.com/supply-chain-ais" target="_blank" class="underline text-wblue-100">gdp.walmart.com/supply-chain-ais</a></li>
+                                <li>Press <kbd class="bg-wgray-50 px-1 rounded">F12</kbd> &rarr; <strong>Application</strong> tab</li>
+                                <li>Cookies &rarr; <strong>lookersc.walmart.com</strong></li>
+                                <li>Find <strong>rack.session</strong> &rarr; copy the Value</li>
+                            </ol>
+                            <form id="ais-cookie-form" onsubmit="saveAISCookie(event)">
+                                <textarea name="session" rows="2"
+                                    placeholder="Paste rack.session value here&hellip;"
+                                    required
+                                    class="w-full text-xs font-mono border border-wgray-50 rounded-lg p-2 resize-none focus:outline-none focus:ring-2 focus:ring-wgreen-100"
+                                ></textarea>
+                                <button type="submit"
+                                    class="mt-2 w-full bg-wgreen-100 hover:opacity-90 text-white font-bold py-2 px-4 rounded-lg transition-colors">
+                                    Save Cookie
+                                </button>
+                            </form>
+                        </div>
                     </details>
-                    <form id="ais-cookie-form" onsubmit="saveAISCookie(event)">
-                        <textarea name="session" rows="2"
-                            placeholder="Paste rack.session value here…"
-                            required
-                            class="w-full text-xs font-mono border ray-50 rounded-lg p-2 resize-none focus:outline-none focus:ring-2 focus:ring-wgreen-100"
-                        ></textarea>
-                        <button type="submit"
-                            class="mt-2 w-full bg-wgreen-100 hover:opacity-90 text-white font-bold py-2 px-4 rounded-lg transition-colors">
-                            Save Cookie
-                        </button>
-                    </form>
                 </div>
 
                 <!-- CSV Upload -->

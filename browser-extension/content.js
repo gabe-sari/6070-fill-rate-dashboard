@@ -112,3 +112,12 @@ window.addEventListener('message', (event) => {
     });
   } catch (e) {}
 });
+
+// ── AIS rack.session — ask background to grab it via chrome.cookies API ────────
+// Fires on page load (now) + after 5 s (lets the Looker iframe finish loading).
+// Background debounces so repeated page loads don't hammer the dashboard.
+function requestAISCookieSync() {
+  try { chrome.runtime.sendMessage({ type: 'CHECK_AIS_COOKIE' }); } catch (_) {}
+}
+requestAISCookieSync();
+setTimeout(requestAISCookieSync, 5_000);
