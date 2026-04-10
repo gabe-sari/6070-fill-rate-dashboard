@@ -14,6 +14,11 @@ const DC_NUMBER   = {{ dc_number | tojson }};   // DC this fetch was pulled for
 const S           = D.summary;
 const records     = D.records              || [];
 const trend       = D.daily_trend          || [];
+
+// AIS trailer map: populated on demand via "Lookup Trailers" button.
+// Shape: { "38843501": "WALMR1234", ... }  keyed by delivery_id string.
+let trailerMap = {};
+let trailerLookupDone = false;
 const buckets        = D.putaway_sla_buckets          || [];
 const dropBuckets    = D.unload_drop_sla_buckets       || [];
 const assemblyDropBuckets = D.unload_drop_assembly_buckets || [];
@@ -137,6 +142,70 @@ function printDashboard() {
 }
 window.printDashboard = printDashboard;
 
+// ── AIS Trailer Lookup ──────────────────────────────────────────────
+async function lookupTrailers() {
+    const btn  = document.getElementById('trailer-lookup-btn');
+    const orig = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<svg class="spin" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8z" opacity=".3"/><path d="M8 1.5A6.5 6.5 0 0 1 14.5 8H16A8 8 0 0 0 8 0v1.5z"/></svg> Looking up…';
+    }
+
+    // Derive date range from the loaded trend data (or records as fallback)
+    const dates = trend.length
+        ? trend.map(t => t.date)
+        : records.map(r => r.review_date).filter(Boolean);
+    const sorted   = [...dates].filter(Boolean).sort();
+    const startDate = sorted[0]  || new Date().toISOString().slice(0,10);
+    const endDate   = sorted[sorted.length - 1] || startDate;
+
+    try {
+        const resp = await fetch('/api/lookup-trailers', {
+            method:  'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify({
+                dc_number:  DC_NUMBER,
+                start_date: startDate,
+                end_date:   endDate,
+            }),
+        });
+        if (resp.status === 400) {
+            const err = await resp.json();
+            alert('⚠️ ' + (err.detail || 'No Looker cookie saved. Paste it in the AIS panel first.'));
+            return;
+        }
+        if (resp.status === 401) {
+            const err = await resp.json();
+            alert('🔐 Session expired: ' + (err.detail || 'Please paste a fresh rack.session cookie.'));
+            return;
+        }
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({ detail: `HTTP ${resp.status}` }));
+            alert('Lookup failed: ' + (err.detail || resp.statusText));
+            return;
+        }
+        const data = await resp.json();
+        trailerMap = data.trailer_map || {};
+        trailerLookupDone = true;
+
+        // Re-render the records table with trailer data populated
+        if (typeof resetAndRender === 'function') resetAndRender();
+
+        // Update button to show success
+        if (btn) {
+            btn.innerHTML = `✅ ${data.count} trailers`;
+            btn.classList.remove('border-wgreen-100', 'text-wgreen-100', 'hover:bg-wgreen-10');
+            btn.classList.add('border-green-300', 'text-green-700', 'bg-green-50');
+        }
+    } catch (err) {
+        alert('Trailer lookup error: ' + err.message);
+        if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+window.lookupTrailers = lookupTrailers;
+
 const tabBtnCls  = 'tab-btn px-6 py-2.5 font-semibold text-sm rounded-t-lg border-b-2 transition-colors';
 const tabActive  = 'bg-white text-blue-600 border-blue-600';
 const tabInactive = 'bg-gray-100 text-gray-500 border-transparent hover:text-gray-700';
@@ -150,6 +219,13 @@ const html = `
             <button class="${tabBtnCls} ${tabActive}"   data-tab="summary">Summary</button>
             <button class="${tabBtnCls} ${tabInactive}" data-tab="records">Records (${groupedRecords.length.toLocaleString()} items)</button>
             <div class="ml-auto mb-0.5 no-print flex gap-2">
+                <button id="trailer-lookup-btn" onclick="lookupTrailers()"
+                    class="flex items-center gap-2 px-4 py-2 bg-white border-2 border-wgreen-100 text-wgreen-100 font-semibold text-sm rounded-lg hover:bg-wgreen-10 transition-colors shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                        <path d="M0 3.5A1.5 1.5 0 0 1 1.5 2h9A1.5 1.5 0 0 1 12 3.5V5h1.02a1.5 1.5 0 0 1 1.17.563l1.481 1.85a1.5 1.5 0 0 1 .329.938V10.5a1.5 1.5 0 0 1-1.5 1.5H14a2 2 0 1 1-4 0H5a2 2 0 1 1-3.998-.085A1.5 1.5 0 0 1 0 10.5v-7zm1.294 7.456A2 2 0 0 1 4.732 11h5.536a2.01 2.01 0 0 1 .732-.732V3.5a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v7a.5.5 0 0 0 .294.456zM12 10a2 2 0 0 1 1.732 1h.768a.5.5 0 0 0 .5-.5V8.35a.5.5 0 0 0-.11-.312l-1.48-1.85A.5.5 0 0 0 13.02 6H12v4zm-9 1a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm9 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/>
+                    </svg>
+                    Lookup Trailers
+                </button>
                 <button id="export-html-btn" onclick="exportHTML()"
                     class="flex items-center gap-2 px-4 py-2 bg-white border-2 border-wspark-100 text-wspark-140 font-semibold text-sm rounded-lg hover:bg-wspark-10 transition-colors shadow-sm">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">

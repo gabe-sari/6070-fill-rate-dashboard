@@ -30,6 +30,7 @@ class FillRateRecord(BaseModel):
     store_number: Optional[str] = None
     pack_type: Optional[str] = None
     week_start_date: Optional[str] = None
+    delivery_id: Optional[str] = None      # Delivery Id – join key to AIS trailer lookup
     delivery_type: Optional[str]
     receiving_timestamp: Optional[str]
     gate_in_timestamp: Optional[str]

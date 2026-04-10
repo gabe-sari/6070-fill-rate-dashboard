@@ -198,6 +198,42 @@
                 </div>
                 {% endif %}
 
+                <!-- AIS Trailer Lookup -->
+                <div class="border-2 border-wgreen-100 rounded-xl p-5" id="ais-cookie-panel">
+                    <h3 class="font-bold text-lg text-wgreen-100 mb-1 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
+                            <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8z"/>
+                            <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>
+                        </svg>
+                        AIS Trailer Lookup
+                    </h3>
+                    <div id="ais-status" class="text-xs font-semibold px-2 py-1 rounded-full inline-block mb-3 bg-wgray-50 text-wgray-100">Checking&hellip;</div>
+                    <p class="text-xs text-wgray-160 mb-3">
+                        Paste your <code class="bg-wgray-10 px-1 rounded">rack.session</code> cookie from
+                        <code>lookersc.walmart.com</code> to enable Trailer ID lookup on the dashboard.
+                    </p>
+                    <details class="mb-3">
+                        <summary class="text-xs text-wblue-100 cursor-pointer font-semibold">How to get the cookie &rsaquo;</summary>
+                        <ol class="text-xs text-wgray-160 mt-2 space-y-1 list-decimal list-inside leading-5">
+                            <li>Go to <a href="https://gdp.walmart.com/supply-chain-ais" target="_blank" class="underline text-wblue-100">gdp.walmart.com/supply-chain-ais</a></li>
+                            <li>Press <kbd class="bg-wgray-50 px-1 rounded">F12</kbd> &rarr; <strong>Application</strong> tab</li>
+                            <li>Cookies &rarr; <strong>lookersc.walmart.com</strong></li>
+                            <li>Find <strong>rack.session</strong> &rarr; copy the Value</li>
+                        </ol>
+                    </details>
+                    <form id="ais-cookie-form" onsubmit="saveAISCookie(event)">
+                        <textarea name="session" rows="2"
+                            placeholder="Paste rack.session value here…"
+                            required
+                            class="w-full text-xs font-mono border ray-50 rounded-lg p-2 resize-none focus:outline-none focus:ring-2 focus:ring-wgreen-100"
+                        ></textarea>
+                        <button type="submit"
+                            class="mt-2 w-full bg-wgreen-100 hover:opacity-90 text-white font-bold py-2 px-4 rounded-lg transition-colors">
+                            Save Cookie
+                        </button>
+                    </form>
+                </div>
+
                 <!-- CSV Upload -->
                 <div class="border-2 border-wspark-100 rounded-xl p-5">
                     <h3 class="font-bold text-lg text-wspark-140 mb-4">Upload CSV</h3>
@@ -372,7 +408,50 @@
         }
     }
 
-    // ── CSV Upload ───────────────────────────────────────────────────────────
+    // ── AIS Trailer Lookup ───────────────────────────────────────────────
+    async function checkAISStatus() {
+        const el = document.getElementById('ais-status');
+        if (!el) return;
+        try {
+            const resp = await fetch('/api/looker-status');
+            const data = await resp.json();
+            if (!data.available) {
+                el.className = 'text-xs font-semibold px-2 py-1 rounded-full inline-block mb-3 bg-wgray-50 text-wgray-100';
+                el.textContent = 'Module unavailable';
+            } else if (data.session_set) {
+                el.className = 'text-xs font-semibold px-2 py-1 rounded-full inline-block mb-3 bg-wgreen-10 text-wgreen-100';
+                el.textContent = '\u2713 Cookie saved';
+            } else {
+                el.className = 'text-xs font-semibold px-2 py-1 rounded-full inline-block mb-3 bg-wspark-10 text-wspark-140';
+                el.textContent = 'No cookie — paste below';
+            }
+        } catch (_) {
+            if (el) el.textContent = 'Unavailable';
+        }
+    }
+    checkAISStatus();
+
+    async function saveAISCookie(event) {
+        event.preventDefault();
+        const form = document.getElementById('ais-cookie-form');
+        const raw  = form.querySelector('[name=session]').value.trim();
+        if (!raw) return;
+        try {
+            const resp = await fetch('/api/update-looker-session', {
+                method:  'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body:    JSON.stringify({ session: raw }),
+            });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.detail || 'Failed');
+            form.querySelector('[name=session]').value = '';
+            checkAISStatus();
+        } catch (err) {
+            alert('Could not save AIS cookie: ' + err.message);
+        }
+    }
+
+    // ── CSV Upload ───────────────────────────────────────────────
     async function submitCSV(event) {
         event.preventDefault();
         const fd = new FormData(document.getElementById('csv-form'));

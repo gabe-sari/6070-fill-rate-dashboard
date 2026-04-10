@@ -167,6 +167,17 @@ class SLACalculator:
         # Normalise channel to title-case for display (ASSEMBLY -> Assembly)
         channel_display = channel.title() if channel else None
 
+        # Delivery Id — normalize float-ish strings ("38843501.0" → "38843501")
+        delivery_id_raw = row.get("Delivery Id")
+        if delivery_id_raw is not None and str(delivery_id_raw).strip() not in ("", "nan", "None"):
+            try:
+                int_val = int(float(str(delivery_id_raw)))
+                delivery_id = str(int_val) if int_val != 0 else None
+            except (ValueError, TypeError):
+                delivery_id = str(delivery_id_raw).strip() or None
+        else:
+            delivery_id = None
+
         return FillRateRecord(
             review_date=str(row.get("Review Date", "")),
             item_number=str(row.get("Item Number", "")),
@@ -178,6 +189,7 @@ class SLACalculator:
             store_number=clean_value(row.get("Store Number")),
             pack_type=clean_value(row.get("Pack Type")),
             week_start_date=clean_value(row.get("Week Start Date")),
+            delivery_id=delivery_id,
             delivery_type=delivery_type,
             channel=channel_display,
             unload_sla_drop_threshold=unload_sla_hours,

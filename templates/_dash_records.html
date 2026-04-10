@@ -79,6 +79,7 @@ function groupByItemDate(recs) {
                 review_date: r.review_date, item_number: r.item_number,
                 item_description: r.item_description, obsl_miss: 0,
                 stores_affected: new Set(),
+                delivery_ids: new Set(),   // ← collect all delivery IDs for trailer lookup
                 miss_reason: r.miss_reason, miss_sub_reason: r.miss_sub_reason,
                 ghd_type: r.ghd_type, pack_type: r.pack_type,
                 channel: r.channel,
@@ -95,6 +96,11 @@ function groupByItemDate(recs) {
         const g = map.get(key);
         g.obsl_miss += (r.obsl_miss || 0);
         if (r.store_number) g.stores_affected.add(r.store_number);
+        // Collect delivery IDs for AIS trailer lookup (normalise '38843501.0' → '38843501')
+        if (r.delivery_id) {
+            try { g.delivery_ids.add(String(parseInt(r.delivery_id, 10))); }
+            catch (_) { g.delivery_ids.add(String(r.delivery_id)); }
+        }
         if (!g.gate_in_timestamp   && r.gate_in_timestamp)   g.gate_in_timestamp   = r.gate_in_timestamp;
         if (!g.receiving_timestamp && r.receiving_timestamp) g.receiving_timestamp = r.receiving_timestamp;
         if (!g.putaway_timestamp   && r.putaway_timestamp)   g.putaway_timestamp   = r.putaway_timestamp;
@@ -118,6 +124,7 @@ function groupByItemDate(recs) {
     return Array.from(map.values()).map(g => ({
         ...g,
         stores_affected:            g.stores_affected.size,
+        delivery_ids:               [...g.delivery_ids],   // array of delivery ID strings
         gate_to_receiving_hours:    avg(g.gate_to_receiving_hrs),
         receiving_to_putaway_hours: avg(g.receiving_to_putaway_hrs),
         gate_to_tup_hours:          avg(g.gate_to_tup_hrs),
@@ -149,6 +156,7 @@ const COLS = [
     { key:'tup_snapshot_ts',            label:'TUP Declared',   type:'str' },
     { key:'gate_to_tup_hours',          label:'Gate\u2192TUP (h)',type:'num' },
     { key:'tup_to_received_hours',      label:'TUP\u2192Rcv (h)', type:'num' },
+    { key:'trailer',                    label:'Trailer(s)',     type:'str' },
 ];
 
 // ── Sort + filter state ───────────────────────────────────────────────────
@@ -181,6 +189,20 @@ function tupBadge(within) {
     if (within === true)  return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-red-100 text-red-700">Within SLA</span>';
     if (within === false) return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-orange-100 text-orange-700">After SLA</span>';
     return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 text-gray-500">No TUP</span>';
+}
+
+/** Render the Trailer ID cell for a grouped record row. */
+function trailerCell(r) {
+    const ids      = r.delivery_ids || [];
+    const trailers = [...new Set(ids.map(id => trailerMap[id]).filter(Boolean))];
+    if (trailers.length) {
+        return trailers
+            .map(t => '<span class="inline-block bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded text-xs font-mono">' + esc(t) + '</span>')
+            .join(' ');
+    }
+    return trailerLookupDone
+        ? '<span class="text-gray-400">&mdash;</span>'
+        : '<span class="text-gray-300 text-xs italic">click Lookup</span>';
 }
 
 function sortedRecords() {
@@ -238,6 +260,7 @@ function renderTableBody() {
         <td class="px-3 py-2 whitespace-nowrap text-xs">${esc(r.tup_snapshot_ts ?? '\u2014')}</td>
         <td class="px-3 py-2 text-right text-xs ${r.gate_to_tup_hours != null && r.gate_to_tup_hours > 48 ? 'text-orange-600 font-semibold' : ''}">${F1(r.gate_to_tup_hours)}</td>
         <td class="px-3 py-2 text-right text-xs ${r.tup_to_received_hours != null && r.tup_to_received_hours > 48 ? 'text-red-600 font-semibold' : ''}">${F1(r.tup_to_received_hours)}</td>
+        <td class="px-3 py-2 whitespace-nowrap">${trailerCell(r)}</td>
     </tr>`).join('');
     updateSortIndicators();
     renderPagination(total, pages, start);

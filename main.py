@@ -17,6 +17,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 from dotenv import load_dotenv
 
 from services.data_processor import DataProcessor
@@ -27,6 +28,12 @@ try:
     GDP_FETCH_AVAILABLE = True
 except ImportError:
     GDP_FETCH_AVAILABLE = False
+
+try:
+    from fetch_ais import fetch_trailer_map, verify_session as ais_verify
+    AIS_FETCH_AVAILABLE = True
+except ImportError:
+    AIS_FETCH_AVAILABLE = False
 
 # Load environment variables
 load_dotenv()
@@ -67,6 +74,10 @@ data_processor = DataProcessor()
 # It takes priority over .env so the extension works without a server restart.
 _live_token: str | None = None
 _live_token_synced_at: str | None = None
+
+# AIS / Looker rack.session cookie — set by user via the sidebar input.
+_looker_session: str | None = None
+_looker_session_synced_at: str | None = None
 
 def _get_gdp_token() -> str | None:
     if _live_token:
@@ -455,6 +466,72 @@ async def token_status():
         "token_age_seconds": age_s,
         "source":           "extension" if _live_token else ("env" if os.environ.get("SSOTOKEN") else "none"),
     }
+
+
+# ── AIS / Looker Trailer Lookup ──────────────────────────────────────────────
+
+@app.post("/api/update-looker-session")
+async def update_looker_session(payload: dict):
+    """Store the user's Looker rack.session cookie for AIS trailer lookups."""
+    global _looker_session, _looker_session_synced_at
+    raw = (payload.get("session") or "").strip()
+    # Strip the 'rack.session=' prefix if user pasted the full cookie string
+    if raw.lower().startswith("rack.session="):
+        raw = raw.split("=", 1)[1].strip()
+    if not raw:
+        raise HTTPException(status_code=400, detail="session cookie is empty")
+    if not AIS_FETCH_AVAILABLE:
+        raise HTTPException(status_code=501, detail="fetch_ais module not available")
+    _looker_session = raw
+    _looker_session_synced_at = datetime.now().isoformat()
+    logger.info(f"AIS session cookie saved (preview={raw[:20]}...)")
+    return {"ok": True, "saved_at": _looker_session_synced_at}
+
+
+@app.get("/api/looker-status")
+async def looker_status():
+    """Return whether a Looker session cookie is stored (no live ping)."""
+    return {
+        "session_set": bool(_looker_session),
+        "saved_at":    _looker_session_synced_at,
+        "available":   AIS_FETCH_AVAILABLE,
+    }
+
+
+class TrailerLookupRequest(BaseModel):
+    dc_number:  int
+    start_date: str   # YYYY-MM-DD
+    end_date:   str   # YYYY-MM-DD
+
+
+@app.post("/api/lookup-trailers")
+async def lookup_trailers(req: TrailerLookupRequest):
+    """Query AIS / Looker for trailer IDs and return a delivery→trailer map."""
+    if not AIS_FETCH_AVAILABLE:
+        raise HTTPException(status_code=501, detail="fetch_ais module not installed")
+    if not _looker_session:
+        raise HTTPException(
+            status_code=400,
+            detail="No Looker session cookie saved. Paste your rack.session in the AIS panel.",
+        )
+    try:
+        trailer_map = await asyncio.get_event_loop().run_in_executor(
+            None,
+            fetch_trailer_map,
+            _looker_session,
+            req.dc_number,
+            req.start_date,
+            req.end_date,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=401, detail=str(exc))
+    except (ConnectionError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    logger.info(
+        f"AIS trailer lookup DC={req.dc_number} "
+        f"{req.start_date}→{req.end_date}: {len(trailer_map)} trailers found"
+    )
+    return {"trailer_map": trailer_map, "count": len(trailer_map)}
 
 
 @app.get("/api/filters")
