@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+import minify_html
 from dotenv import load_dotenv
 
 from services.data_processor import DataProcessor
@@ -75,8 +76,11 @@ data_processor = DataProcessor()
 _live_token: str | None = None
 _live_token_synced_at: str | None = None
 
-# AIS / Looker rack.session cookie — set by user via the sidebar input.
-_looker_session: str | None = None
+# AIS / Looker cookies — both are required for Looker's CSRF double-submit pattern.
+# rack.session  → authenticates the user
+# XSRF-TOKEN    → satisfies the CSRF check (must appear in Cookie + X-CSRF-Token header)
+_looker_session: str | None = None   # raw rack.session value
+_looker_xsrf:    str | None = None   # raw XSRF-TOKEN value
 _looker_session_synced_at: str | None = None
 
 def _get_gdp_token() -> str | None:
@@ -411,6 +415,13 @@ async def export_html(request: Request):
             },
         ).body.decode("utf-8")
 
+        html = minify_html.minify(
+            html,
+            minify_js=True,
+            minify_css=True,
+            remove_processing_instructions=True,
+        )
+
         date_slug = datetime.now().strftime("%Y%m%d_%H%M")
         filename  = f"RDC_FillRate_DC{dc_number}_{date_slug}.html"
 
@@ -472,27 +483,35 @@ async def token_status():
 
 @app.post("/api/update-looker-session")
 async def update_looker_session(payload: dict):
-    """Store the user's Looker rack.session cookie for AIS trailer lookups."""
-    global _looker_session, _looker_session_synced_at
-    raw = (payload.get("session") or "").strip()
-    # Strip the 'rack.session=' prefix if user pasted the full cookie string
-    if raw.lower().startswith("rack.session="):
-        raw = raw.split("=", 1)[1].strip()
-    if not raw:
-        raise HTTPException(status_code=400, detail="session cookie is empty")
+    """Store the Looker rack.session + XSRF-TOKEN cookies for AIS trailer lookups."""
+    global _looker_session, _looker_xsrf, _looker_session_synced_at
     if not AIS_FETCH_AVAILABLE:
         raise HTTPException(status_code=501, detail="fetch_ais module not available")
-    _looker_session = raw
+
+    session = (payload.get("session") or "").strip()
+    xsrf    = (payload.get("xsrf_token") or "").strip()
+
+    # Tolerate 'rack.session=...' prefix if someone pastes the full pair
+    if session.lower().startswith("rack.session="):
+        session = session.split("=", 1)[1].strip()
+    if not session:
+        raise HTTPException(status_code=400, detail="session cookie value is empty")
+
+    _looker_session = session
+    _looker_xsrf    = xsrf or None
     _looker_session_synced_at = datetime.now().isoformat()
-    logger.info(f"AIS session cookie saved (preview={raw[:20]}...)")
-    return {"ok": True, "saved_at": _looker_session_synced_at}
+    logger.info(
+        f"AIS cookies saved — session preview={session[:20]}...  xsrf={'yes' if xsrf else 'MISSING'}"
+    )
+    return {"ok": True, "saved_at": _looker_session_synced_at, "xsrf_found": bool(xsrf)}
 
 
 @app.get("/api/looker-status")
 async def looker_status():
-    """Return whether a Looker session cookie is stored (no live ping)."""
+    """Return whether Looker cookies are stored (no live ping)."""
     return {
         "session_set": bool(_looker_session),
+        "xsrf_set":    bool(_looker_xsrf),
         "saved_at":    _looker_session_synced_at,
         "available":   AIS_FETCH_AVAILABLE,
     }
@@ -514,11 +533,17 @@ async def lookup_trailers(req: TrailerLookupRequest):
             status_code=400,
             detail="No Looker session cookie saved. Paste your rack.session in the AIS panel.",
         )
+    # Build the full cookie string Looker needs for its CSRF double-submit check
+    cookie_str = f"rack.session={_looker_session}"
+    if _looker_xsrf:
+        cookie_str += f"; XSRF-TOKEN={_looker_xsrf}"
+    else:
+        logger.warning("AIS lookup: XSRF-TOKEN not set — Looker may reject with 403")
     try:
         trailer_map = await asyncio.get_event_loop().run_in_executor(
             None,
             fetch_trailer_map,
-            _looker_session,
+            cookie_str,
             req.dc_number,
             req.start_date,
             req.end_date,
