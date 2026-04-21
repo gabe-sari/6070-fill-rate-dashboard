@@ -180,11 +180,11 @@ class SLACalculator:
             delivery_id = None
 
         # Container ID for GLS Move Management lookup.
-        # GDP's shipmentJson ("Receiving JSON") contains an extract_id like:
-        #   "6070-009787566886"  →  last 10 digits  →  "9787566886"
-        # We also try the Shipment JSON column alias used in CSV exports.
+        # GDP's receivingJson contains an extract_id like "6070-009787566886";
+        # the last 10 digits are the GLS container tag ID ("9787566886").
+        # Fall back to shipmentJson for older exports that lack receivingJson.
         container_id = None
-        for json_col in ("Shipment JSON", "Receiving JSON", "shipmentJson"):
+        for json_col in ("Receiving JSON", "receivingJson", "Shipment JSON", "shipmentJson"):
             raw_json = clean_value(row.get(json_col))
             if not raw_json:
                 continue

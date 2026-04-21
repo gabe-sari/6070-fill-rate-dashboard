@@ -46,7 +46,7 @@ query operationsMissedCases($commonTrendRequest: CommonTrendRequestInput) {
       pullForwardQty ghdCapacity trueOuts
       receivingTimestamp delGateInTimestamp putawayTs
       deliveryId deliveryTypeCode receivingNbr
-      shipmentJson tupSnapshotTs prelabelledFlag
+      shipmentJson receivingJson tupSnapshotTs prelabelledFlag
       originDcNbr originType homeDc originMabdDt
     }
   }
@@ -120,6 +120,7 @@ COLUMN_MAP = {
     "deliveryTypeCode":        "Delivery Type Code",
     "receivingNbr":            "Receiving Number",
     "shipmentJson":            "Shipment JSON",
+    "receivingJson":           "Receiving JSON",
     "tupSnapshotTs":           "Tup Snapshot Ts",
     "prelabelledFlag":         "Prelabelled Flag",
     "originDcNbr":             "Origin Dc Nbr",

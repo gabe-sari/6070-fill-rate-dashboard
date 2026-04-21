@@ -31,8 +31,7 @@ class FillRateRecord(BaseModel):
     pack_type: Optional[str] = None
     week_start_date: Optional[str] = None
     delivery_id: Optional[str] = None      # Delivery Id – join key to AIS trailer lookup
-    container_id: Optional[str] = None     # 10-digit GLS container ID (last 10 digits of extract_id in shipmentJson)
-    container_id: Optional[str] = None    # Last 10 digits of extract_id from shipmentJson → GLS lookup key
+    container_id: Optional[str] = None     # 10-digit GLS container tag (last 10 digits of extract_id from receivingJson)
     delivery_type: Optional[str]
     receiving_timestamp: Optional[str]
     gate_in_timestamp: Optional[str]

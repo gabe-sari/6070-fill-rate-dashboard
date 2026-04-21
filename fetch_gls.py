@@ -153,7 +153,7 @@ def fetch_move_history(
         jsessionid     : JSESSIONID cookie value from the GLS site.
         businessunitid : wmt-businessunitid (e.g. '7805').
         security_id    : wmt-security-id (e.g. '11307').
-        container_ids  : 10-digit container tag IDs from shipmentJson.
+        container_ids  : 10-digit container tag IDs (last 10 digits of extract_id from GDP's receivingJson).
         start_date     : 'YYYY-MM-DD' window start.
         end_date       : 'YYYY-MM-DD' window end.
         dc_number      : Distribution center number (default 6070).
