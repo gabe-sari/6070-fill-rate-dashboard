@@ -1,4 +1,5 @@
 """SLA Calculator for RDC Fill Rate metrics."""
+import re
 from datetime import datetime
 from typing import Optional, List
 import pandas as pd
@@ -178,6 +179,31 @@ class SLACalculator:
         else:
             delivery_id = None
 
+        # Container ID for GLS Move Management lookup.
+        # GDP's shipmentJson ("Receiving JSON") contains an extract_id like:
+        #   "6070-009787566886"  →  last 10 digits  →  "9787566886"
+        # We also try the Shipment JSON column alias used in CSV exports.
+        container_id = None
+        for json_col in ("Shipment JSON", "Receiving JSON", "shipmentJson"):
+            raw_json = clean_value(row.get(json_col))
+            if not raw_json:
+                continue
+            # It may be a raw JSON string or already a plain extract_id value.
+            import json as _json
+            try:
+                parsed = _json.loads(raw_json)
+                extract_id = str(parsed.get("extract_id") or "").strip()
+            except Exception:
+                # Not JSON — treat the raw value itself as the extract_id candidate.
+                extract_id = raw_json.strip()
+            if extract_id:
+                # Strip any prefix like "6070-00" and keep the last 10 digits.
+                digits_only = re.sub(r'[^0-9]', '', extract_id)
+                if len(digits_only) >= 10:
+                    container_id = digits_only[-10:]
+            if container_id:
+                break
+
         return FillRateRecord(
             review_date=str(row.get("Review Date", "")),
             item_number=str(row.get("Item Number", "")),
@@ -190,6 +216,7 @@ class SLACalculator:
             pack_type=clean_value(row.get("Pack Type")),
             week_start_date=clean_value(row.get("Week Start Date")),
             delivery_id=delivery_id,
+            container_id=container_id,
             delivery_type=delivery_type,
             channel=channel_display,
             unload_sla_drop_threshold=unload_sla_hours,

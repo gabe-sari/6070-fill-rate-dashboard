@@ -302,8 +302,176 @@ function buildModalBody(recs) {
         </table>
     </div>`;
 
-    return meta + stats + sla + table;
+    // ─ GLS Pallet Move History ───────────────────────────────────────────────────────
+    // Collect unique container IDs from all records for this item.
+    const containerIds = [...new Set(recs.map(r => r.container_id).filter(Boolean))];
+
+    let glsSection = '';
+    if (containerIds.length > 0) {
+        const escapedItem = CSS.escape(first.item_number);
+        const startDt = dates[0]  || new Date().toISOString().slice(0,10);
+        const endDt   = dates[dates.length-1] || startDt;
+
+        glsSection = `
+        <div style="margin-top:20px;padding-top:16px;border-top:2px solid #e5e7eb">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+                <span style="font-size:18px">&#x1F4E6;</span>
+                <h3 style="margin:0;font-size:14px;font-weight:800;color:#111827">GLS Pallet Move History</h3>
+                <span style="font-size:11px;color:#6b7280">Container IDs: ${containerIds.map(id=>'<code style="font-family:monospace;background:#f3f4f6;padding:1px 5px;border-radius:4px">' + esc(id) + '</code>').join(' ')}</span>
+                <button id="gls-btn-${escapedItem}"
+                        onclick="lookupGLSForItem(${JSON.stringify(first.item_number)}, ${JSON.stringify(containerIds)}, '${startDt}', '${endDt}')"
+                        style="margin-left:auto;background:#0053e2;color:#fff;border:none;border-radius:8px;
+                               padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;
+                               transition:background .15s"
+                        onmouseover="this.style.background='#0044c0'" onmouseout="this.style.background='#0053e2'">
+                    &#x1F50D; Lookup GLS Moves
+                </button>
+            </div>
+            <div id="gls-result-${escapedItem}">
+                <p style="color:#9ca3af;font-size:12px;padding:4px 0">
+                    Click <em>Lookup GLS Moves</em> to fetch pallet move history from GLS.
+                    Requires <strong>WMT-Token</strong> via browser extension.
+                </p>
+            </div>
+        </div>`;
+    } else {
+        glsSection = `
+        <div style="margin-top:20px;padding-top:16px;border-top:2px solid #e5e7eb">
+            <p style="font-size:12px;color:#9ca3af">
+                &#x1F4E6; <strong>GLS Pallet History</strong> &mdash;
+                No container IDs found for this item. The GDP export may not include
+                <em>Shipment JSON</em> (extract_id) for these records.
+            </p>
+        </div>`;
+    }
+
+    return meta + stats + sla + table + glsSection;
 }
+
+// ── GLS Pallet Move History Lookup ──────────────────────────────────────────────
+async function lookupGLSForItem(itemNumber, containerIds, startDate, endDate) {
+    const key    = CSS.escape(String(itemNumber));
+    const btn    = document.getElementById(`gls-btn-${key}`);
+    const result = document.getElementById(`gls-result-${key}`);
+    if (!btn || !result) return;
+
+    const origHtml = btn.innerHTML;
+    btn.disabled   = true;
+    btn.innerHTML  = '&#x23F3; Fetching…';
+    result.innerHTML = '<p style="color:#6b7280;font-size:12px;padding:4px 0">Fetching GLS move history…</p>';
+
+    try {
+        const resp = await fetch('/api/lookup-gls', {
+            method:  'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify({
+                container_ids: containerIds,
+                start_date:    startDate,
+                end_date:      endDate,
+                dc_number:     DC_NUMBER,
+            }),
+        });
+
+        if (resp.status === 400) {
+            const err = await resp.json();
+            result.innerHTML = `<p style="color:#dc2626;font-size:12px">⚠️ ${err.detail || 'No GLS credentials saved. Paste them on the main page.'}</p>`;
+            btn.innerHTML = origHtml; btn.disabled = false;
+            return;
+        }
+        if (resp.status === 401 || resp.status === 403) {
+            const err = await resp.json();
+            result.innerHTML = `<p style="color:#dc2626;font-size:12px">🔐 ${err.detail || 'Session expired — paste fresh GLS credentials.'}</p>`;
+            btn.innerHTML = origHtml; btn.disabled = false;
+            return;
+        }
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({ detail: `HTTP ${resp.status}` }));
+            result.innerHTML = `<p style="color:#dc2626;font-size:12px">GLS error: ${esc(err.detail || '')}</p>`;
+            btn.innerHTML = origHtml; btn.disabled = false;
+            return;
+        }
+
+        const data  = await resp.json();
+        const moves = data.moves || [];
+
+        if (!moves.length) {
+            result.innerHTML = '<p style="color:#9ca3af;font-size:12px;padding:4px 0">No moves found for these container IDs in the date range.</p>';
+            btn.innerHTML = '&#x2705; No moves';
+            return;
+        }
+
+        const th = t => `<th style="padding:6px 9px;text-align:left;font-size:10px;font-weight:700;
+            text-transform:uppercase;letter-spacing:.04em;color:#6b7280;
+            white-space:nowrap;background:#f9fafb;border-bottom:2px solid #e5e7eb">${t}</th>`;
+
+        const statusBadge = s => {
+            const lc  = (s || '').toLowerCase();
+            const col = lc.includes('complet') ? '#166534'
+                      : lc.includes('cancel')  ? '#991b1b'
+                      : '#92400e';
+            const bg  = lc.includes('complet') ? '#dcfce7'
+                      : lc.includes('cancel')  ? '#fee2e2'
+                      : '#fef9c3';
+            return `<span style="background:${bg};color:${col};font-size:10px;font-weight:700;
+                         padding:2px 7px;border-radius:12px;white-space:nowrap">${esc(s || '—')}</span>`;
+        };
+
+        const rows = moves.map(m => {
+            // Field names: GLS returns camelCase; try common variants
+            const moveId     = m.moveId      ?? m.id           ?? '—';
+            const created    = m.creationDate?? m.createDate   ?? m.createTs ?? '—';
+            const container  = m.containerId ?? m.containerTagId ?? m.containerTag ?? '—';
+            const priority   = m.priority    ?? '—';
+            const userId     = m.userId      ?? m.user         ?? m.operatorId ?? '—';
+            const moveType   = m.moveType    ?? m.type         ?? '—';
+            const status     = m.status      ?? m.moveStatus   ?? '';
+            const fromLoc    = m.fromLocation?? m.fromModule   ?? m.fromLoc   ?? '—';
+            const toLoc      = m.toLocation  ?? m.toWhLoc      ?? m.toLoc     ?? '—';
+            const whseArea   = m.whseArea    ?? m.warehouseArea ?? '—';
+            const batchNbr   = m.batchNumber ?? m.batch        ?? null;
+            return `<tr style="border-bottom:1px solid #f3f4f6">
+                <td style="padding:6px 9px;font-size:11px;font-weight:700;color:#374151;white-space:nowrap">${esc(String(moveId))}</td>
+                <td style="padding:6px 9px;font-size:11px;white-space:nowrap;color:#6b7280">${esc(String(created))}</td>
+                <td style="padding:6px 9px;font-size:11px;font-family:monospace;font-weight:700;color:#7c3aed">${esc(String(container))}</td>
+                <td style="padding:6px 9px;font-size:11px;text-align:center">${esc(String(priority))}</td>
+                <td style="padding:6px 9px;font-size:11px;font-family:monospace">${esc(String(userId))}</td>
+                <td style="padding:6px 9px;font-size:11px">${esc(String(moveType))}</td>
+                <td style="padding:6px 9px">${statusBadge(String(status))}</td>
+                <td style="padding:6px 9px;font-size:11px;font-family:monospace;font-weight:600">${esc(String(fromLoc))}</td>
+                <td style="padding:6px 9px;font-size:11px;font-family:monospace;font-weight:600;color:#0053e2">${esc(String(toLoc))}</td>
+                <td style="padding:6px 9px;font-size:11px;text-align:center">${esc(String(whseArea))}</td>
+                ${batchNbr !== null ? `<td style="padding:6px 9px;font-size:11px;text-align:center;color:#6b7280">${esc(String(batchNbr))}</td>` : ''}
+            </tr>`;
+        }).join('');
+
+        const hasBatch = moves.some(m => (m.batchNumber ?? m.batch) !== undefined);
+
+        result.innerHTML = `
+            <div style="overflow-x:auto;border-radius:8px;border:1px solid #e5e7eb;margin-top:8px">
+                <table style="width:100%;border-collapse:collapse;font-family:inherit">
+                    <thead><tr>
+                        ${th('Move ID')} ${th('Created')} ${th('Container')}
+                        ${th('Priority')} ${th('User')} ${th('Type')}
+                        ${th('Status')} ${th('From')} ${th('To')} ${th('Whse Area')}
+                        ${hasBatch ? th('Batch') : ''}
+                    </tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+            <p style="font-size:10px;color:#9ca3af;margin:4px 0 0">
+                ${moves.length.toLocaleString()} move${moves.length !== 1 ? 's' : ''} found
+            </p>`;
+
+        btn.style.background = '#166534';
+        btn.innerHTML = `&#x2705; ${moves.length} move${moves.length !== 1 ? 's' : ''}`;
+
+    } catch (err) {
+        result.innerHTML = `<p style="color:#dc2626;font-size:12px">Error: ${esc(err.message)}</p>`;
+        btn.innerHTML = origHtml;
+        btn.disabled  = false;
+    }
+}
+window.lookupGLSForItem = lookupGLSForItem;
 
 // Expose globally so inline onclick handlers can reach it
 window.openItemModal    = openItemModal;

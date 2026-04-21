@@ -1,24 +1,16 @@
 """Fetch YMS Gate Summary (trailer IDs) from the AIS Looker instance.
 
-Why the full Cookie header?
----------------------------
-Looker's REST API POST endpoints require a CSRF token.  The browser stores it
-as ``XSRF-TOKEN`` (or ``CSRF-TOKEN``) in its cookie jar and echoes it back via
-the ``X-CSRF-Token`` request header.  We can't reliably pull that value from a
-pre-flight GET because the cookie is usually ``HttpOnly``.
+Auth — how it works
+--------------------
+Looker uses a **double-submit CSRF pattern**.  Two cookies are required:
 
-Solution: the user copies the **entire** Cookie header from the Network tab —
-which already contains every cookie the browser would send.  We parse the
-XSRF value out of that string and attach it as the ``X-CSRF-Token`` header.
+* ``rack.session``  — authenticates the user (HttpOnly, browser JS can't read it)
+* ``XSRF-TOKEN``    — CSRF guard; must appear in both the Cookie header AND
+                        the ``X-CSRF-Token`` request header
 
-How to get the Cookie header
------------------------------
-1. Go to https://gdp.walmart.com/supply-chain-ais  (must be logged in)
-2. Press F12  →  **Network** tab  →  reload the page
-3. Click any request whose URL contains ``lookersc.walmart.com``
-4. Scroll to **Request Headers**  →  find the ``Cookie:`` row
-5. Copy the **entire value** of that row (it's a long semicolon-separated string)
-6. Paste it into the AIS panel in the dashboard sidebar
+The browser extension reads **both** from ``lookersc.walmart.com`` via the
+privileged ``chrome.cookies`` API and POSTs them to the dashboard backend.
+This module receives a pre-built cookie string and fires the Looker REST API.
 
 Returns
 -------
@@ -188,17 +180,19 @@ def fetch_trailer_map(
         if resp.status_code == 401:
             raise PermissionError(
                 "Looker session expired (HTTP 401). "
-                "Paste a fresh Cookie header from the Network tab."
+                "Click 'Sync Trailer Cookie Now' in the extension popup after visiting supply-chain-ais."
             )
 
         if resp.status_code == 403:
-            hint = (
-                " — no XSRF-TOKEN found in your cookie string; "
-                "make sure you copied the full Cookie header from the Network tab, "
-                "not just rack.session"
-            ) if not xsrf else ""
+            if not xsrf:
+                raise PermissionError(
+                    "Looker rejected the request (HTTP 403): XSRF-TOKEN is missing. "
+                    "Click '\U0001f504 Sync Trailer Cookie Now' in the extension popup — "
+                    "it reads both rack.session AND XSRF-TOKEN automatically."
+                )
             raise PermissionError(
-                f"Looker CSRF check failed (HTTP 403){hint}. "
+                f"Looker CSRF check failed (HTTP 403) even with XSRF-TOKEN present. "
+                f"Try clicking Sync Now again to refresh the cookies. "
                 f"Server said: {resp.text[:200]}"
             )
 

@@ -80,6 +80,7 @@ function groupByItemDate(recs) {
                 item_description: r.item_description, obsl_miss: 0,
                 stores_affected: new Set(),
                 delivery_ids: new Set(),   // ← collect all delivery IDs for trailer lookup
+                container_ids: new Set(),  // ← collect GLS container IDs (10-digit extract_id suffix)
                 miss_reason: r.miss_reason, miss_sub_reason: r.miss_sub_reason,
                 ghd_type: r.ghd_type, pack_type: r.pack_type,
                 channel: r.channel,
@@ -101,6 +102,8 @@ function groupByItemDate(recs) {
             try { g.delivery_ids.add(String(parseInt(r.delivery_id, 10))); }
             catch (_) { g.delivery_ids.add(String(r.delivery_id)); }
         }
+        // Collect GLS container IDs (last 10 digits of extract_id from shipmentJson)
+        if (r.container_id) g.container_ids.add(String(r.container_id));
         if (!g.gate_in_timestamp   && r.gate_in_timestamp)   g.gate_in_timestamp   = r.gate_in_timestamp;
         if (!g.receiving_timestamp && r.receiving_timestamp) g.receiving_timestamp = r.receiving_timestamp;
         if (!g.putaway_timestamp   && r.putaway_timestamp)   g.putaway_timestamp   = r.putaway_timestamp;
@@ -125,6 +128,7 @@ function groupByItemDate(recs) {
         ...g,
         stores_affected:            g.stores_affected.size,
         delivery_ids:               [...g.delivery_ids],   // array of delivery ID strings
+        container_ids:              [...g.container_ids],  // array of GLS container ID strings
         gate_to_receiving_hours:    avg(g.gate_to_receiving_hrs),
         receiving_to_putaway_hours: avg(g.receiving_to_putaway_hrs),
         gate_to_tup_hours:          avg(g.gate_to_tup_hrs),

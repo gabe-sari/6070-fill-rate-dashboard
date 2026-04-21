@@ -1,0 +1,224 @@
+"""Fetch pallet move history from GLS (Goods Location System) Move Management.
+
+Endpoint (per-DC, internal Walmart network only):
+    POST http://nimservices.s{DC}.us.wal-mart.com:7099/glsmm/us/{DC}/moves/search
+         ?includelinks=true&partialLinks=true
+
+Request body (key fields):
+    containerTagIds : list of 10-digit container tag IDs  (≤10 per call)
+    moveStartDate   : ISO-8601 UTC e.g. "2026-04-01T04:00:00.000Z"
+    moveEndDate     : ISO-8601 UTC e.g. "2026-04-21T23:59:59.999Z"
+
+Auth headers (from WMT session — captured by browser extension or manual paste):
+    wmt-token, wmt-userid, wmt-businessunitid, wmt-security-id, wmt-req-source
+Cookie:
+    JSESSIONID (from the GLS site's cookies)
+"""
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import datetime, timezone
+from typing import Any
+
+import httpx
+
+logger = logging.getLogger(__name__)
+
+_MAX_IDS_PER_BATCH = 10      # GLS UI enforces ≤10 container IDs per search
+
+
+# ── URL / header helpers ────────────────────────────────────────────────────
+
+def _dc_str(dc_number: int | str) -> str:
+    """Zero-pad DC number to 5 digits: 6070 → '06070'."""
+    return str(int(dc_number)).zfill(5)
+
+
+def _search_url(dc: str) -> str:
+    corr = str(uuid.uuid4())
+    now  = datetime.now()
+    ts   = now.strftime("%m-%d %H:%M:%S.") + f"{now.microsecond // 1000:03d}"
+    return (
+        f"http://nimservices.s{dc}.us.wal-mart.com:7099"
+        f"/glsmm/us/{dc}/moves/search"
+        f"?includelinks=true&partialLinks=true"
+        f"&wmt-correlationid={corr}&wmt-reqorigints={ts}"
+    )
+
+
+def _headers(
+    token: str,
+    userid: str,
+    jsessionid: str,
+    dc: str,
+    businessunitid: str,
+    security_id: str,
+) -> dict:
+    base = f"http://nimservices.s{dc}.us.wal-mart.com:7099"
+    return {
+        "accept":             "*/*",
+        "accept-encoding":    "gzip, deflate",
+        "accept-language":    "en-US,en",
+        "connection":         "keep-alive",
+        "content-type":       "application/json",
+        "host":               f"nimservices.s{dc}.us.wal-mart.com:7099",
+        "origin":             base,
+        "referer":            f"{base}/UI/mm/us/{dc}/",
+        "wmt-businessunitid": businessunitid,
+        "wmt-req-source":     "1",
+        "wmt-security-id":    security_id,
+        "wmt-token":          token,
+        "wmt-userid":         userid,
+        "cookie":             f"JSESSIONID={jsessionid}",
+    }
+
+
+def _to_iso(date_str: str, end_of_day: bool = False) -> str:
+    """Convert 'YYYY-MM-DD' to a GLS-compatible ISO-8601 UTC timestamp."""
+    dt = datetime.strptime(date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    if end_of_day:
+        return dt.strftime("%Y-%m-%dT23:59:59.999Z")
+    return dt.strftime("%Y-%m-%dT04:00:00.000Z")     # 4 AM UTC ≈ midnight CST
+
+
+# ── Core search ─────────────────────────────────────────────────────────────
+
+def _batch_search(
+    client: httpx.Client,
+    hdrs: dict,
+    dc: str,
+    container_ids: list[str],
+    start_date: str,    # YYYY-MM-DD
+    end_date: str,      # YYYY-MM-DD
+) -> list[dict]:
+    """POST a single batch (≤10 IDs) and return the raw moves list."""
+    url     = _search_url(dc)
+    payload = {
+        "containerTagIds": container_ids,
+        "moveStartDate":   _to_iso(start_date, end_of_day=False),
+        "moveEndDate":     _to_iso(end_date,   end_of_day=True),
+        "moveTypes":       [],
+        "statuses":        [],
+        "subcenters":      [],   # empty = all
+        "toModules":       [],
+        "whseAreas":       [],   # empty = all
+    }
+    resp = client.post(url, json=payload, headers=hdrs, timeout=20)
+
+    if resp.status_code == 401:
+        raise PermissionError(
+            "GLS WMT-Token expired or invalid (HTTP 401). "
+            "Paste fresh credentials from the GLS Network tab."
+        )
+    if resp.status_code == 403:
+        raise PermissionError(
+            "GLS session rejected (HTTP 403). "
+            "Paste a fresh JSESSIONID from the GLS Cookies tab."
+        )
+    if resp.status_code not in (200, 201):
+        raise ConnectionError(
+            f"GLS API returned HTTP {resp.status_code}: {resp.text[:300]}"
+        )
+
+    data = resp.json()
+    # Gracefully handle list or dict response shapes
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for key in ("moves", "data", "content", "results"):
+            if isinstance(data.get(key), list):
+                return data[key]
+    return []
+
+
+def fetch_move_history(
+    token: str,
+    userid: str,
+    jsessionid: str,
+    businessunitid: str,
+    security_id: str,
+    container_ids: list[str],
+    start_date: str,
+    end_date: str,
+    dc_number: int | str = 6070,
+) -> list[dict[str, Any]]:
+    """Fetch GLS move history for any number of container IDs.
+
+    Batches into groups of ≤10 (GLS server limit) and merges results.
+
+    Args:
+        token          : wmt-token header value.
+        userid         : wmt-userid (e.g. 'gsarina').
+        jsessionid     : JSESSIONID cookie value from the GLS site.
+        businessunitid : wmt-businessunitid (e.g. '7805').
+        security_id    : wmt-security-id (e.g. '11307').
+        container_ids  : 10-digit container tag IDs from shipmentJson.
+        start_date     : 'YYYY-MM-DD' window start.
+        end_date       : 'YYYY-MM-DD' window end.
+        dc_number      : Distribution center number (default 6070).
+
+    Returns:
+        Flat list of raw move dicts from the GLS API.
+        Pass each through :func:`normalize_move` for display.
+
+    Raises:
+        PermissionError : 401/403 — credentials expired.
+        ConnectionError : non-200 response or network failure.
+    """
+    if not container_ids:
+        return []
+
+    unique_ids = list(dict.fromkeys(
+        cid.strip() for cid in container_ids if cid and cid.strip()
+    ))
+    if not unique_ids:
+        return []
+
+    dc   = _dc_str(dc_number)
+    hdrs = _headers(token, userid, jsessionid, dc, businessunitid, security_id)
+    all_moves: list[dict] = []
+
+    with httpx.Client(verify=False, timeout=30) as client:
+        for i in range(0, len(unique_ids), _MAX_IDS_PER_BATCH):
+            batch = unique_ids[i : i + _MAX_IDS_PER_BATCH]
+            logger.info(
+                "GLS search batch %d: %d IDs → DC=%s  %s→%s",
+                i // _MAX_IDS_PER_BATCH + 1, len(batch), dc, start_date, end_date,
+            )
+            moves = _batch_search(client, hdrs, dc, batch, start_date, end_date)
+            all_moves.extend(moves)
+            logger.info("  → %d moves", len(moves))
+
+    return all_moves
+
+
+# ── Normalizer ───────────────────────────────────────────────────────────────
+
+def normalize_move(move: dict) -> dict:
+    """Flatten a raw GLS move object into a display-friendly dict.
+
+    Tries multiple key variants in priority order to handle API quirks.
+    """
+    def g(*keys: str, default: Any = None) -> Any:
+        for k in keys:
+            v = move.get(k)
+            if v is not None:
+                return v
+        return default
+
+    return {
+        "move_id":       g("moveId", "id"),
+        "creation_date": g("creationDate", "createDate", "createdDate"),
+        "container_id":  g("containerTag", "containerId", "containerTagId"),
+        "priority":      g("priority"),
+        "user_id":       g("userId", "assignedUserId", "operatorId"),
+        "move_type":     g("typeDescription", "moveType", "moveTypeCode"),
+        "status":        g("status", "statusDescription", "moveStatus"),
+        "from_location": g("fromLocation", "fromLoc", "fromModule"),
+        "to_location":   g("toLocation", "toLoc", "toWhLoc"),
+        "whse_area":     g("whseArea", "warehouseArea"),
+        "sub_center":    g("subCenter", "subcenter"),
+        "batch_number":  g("batchNumber", "batch"),
+        "reporting_loc": g("reportingLocation"),
+    }

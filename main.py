@@ -36,6 +36,12 @@ try:
 except ImportError:
     AIS_FETCH_AVAILABLE = False
 
+try:
+    from fetch_gls import fetch_move_history, normalize_move
+    GLS_FETCH_AVAILABLE = True
+except ImportError:
+    GLS_FETCH_AVAILABLE = False
+
 # Load environment variables
 load_dotenv()
 
@@ -82,6 +88,14 @@ _live_token_synced_at: str | None = None
 _looker_session: str | None = None   # raw rack.session value
 _looker_xsrf:    str | None = None   # raw XSRF-TOKEN value
 _looker_session_synced_at: str | None = None
+
+# GLS / Move Management credentials (in-memory; refreshed via manual paste or extension)
+_gls_token:          str | None = None
+_gls_userid:         str | None = None
+_gls_jsessionid:     str | None = None
+_gls_businessunitid: str        = "7805"
+_gls_security_id:    str        = "11307"
+_gls_synced_at:      str | None = None
 
 def _get_gdp_token() -> str | None:
     if _live_token:
@@ -557,6 +571,95 @@ async def lookup_trailers(req: TrailerLookupRequest):
         f"{req.start_date}→{req.end_date}: {len(trailer_map)} trailers found"
     )
     return {"trailer_map": trailer_map, "count": len(trailer_map)}
+
+
+# ── GLS Move Management ──────────────────────────────────────────────────────
+
+class GLSSessionPayload(BaseModel):
+    wmt_token:      str
+    wmt_userid:     str
+    jsessionid:     str
+    businessunitid: str = "7805"
+    security_id:    str = "11307"
+
+
+@app.post("/api/update-gls-session")
+async def update_gls_session(payload: GLSSessionPayload):
+    """Store GLS credentials pushed by the browser extension or manual paste."""
+    global _gls_token, _gls_userid, _gls_jsessionid
+    global _gls_businessunitid, _gls_security_id, _gls_synced_at
+
+    _gls_token          = payload.wmt_token.strip()
+    _gls_userid         = payload.wmt_userid.strip()
+    _gls_jsessionid     = payload.jsessionid.strip()
+    _gls_businessunitid = payload.businessunitid.strip() or "7805"
+    _gls_security_id    = payload.security_id.strip()    or "11307"
+    _gls_synced_at      = datetime.now().isoformat()
+
+    logger.info(
+        "GLS credentials saved: userid=%s  token_preview=%s...",
+        _gls_userid, _gls_token[:16],
+    )
+    return {"status": "ok", "userid": _gls_userid, "saved_at": _gls_synced_at}
+
+
+@app.get("/api/gls-status")
+async def gls_status():
+    """Return whether GLS credentials are stored (no live ping)."""
+    return {
+        "token_set":     bool(_gls_token),
+        "userid":        _gls_userid,
+        "session_set":   bool(_gls_jsessionid),
+        "saved_at":      _gls_synced_at,
+        "available":     GLS_FETCH_AVAILABLE,
+    }
+
+
+class GLSLookupRequest(BaseModel):
+    container_ids: list[str]
+    start_date:    str           # YYYY-MM-DD
+    end_date:      str           # YYYY-MM-DD
+    dc_number:     int = 6070
+
+
+@app.post("/api/lookup-gls")
+async def lookup_gls(req: GLSLookupRequest):
+    """Proxy a GLS moves/search request for the given container IDs."""
+    if not GLS_FETCH_AVAILABLE:
+        raise HTTPException(status_code=501, detail="GLS client module not available.")
+    if not _gls_token:
+        raise HTTPException(
+            status_code=400,
+            detail="No GLS WMT-Token saved. Paste your credentials in the GLS panel.",
+        )
+    if not _gls_jsessionid:
+        raise HTTPException(
+            status_code=400,
+            detail="No GLS JSESSIONID saved. Paste your credentials in the GLS panel.",
+        )
+    try:
+        raw_moves = await asyncio.to_thread(
+            fetch_move_history,
+            _gls_token,
+            _gls_userid or "",
+            _gls_jsessionid,
+            _gls_businessunitid,
+            _gls_security_id,
+            req.container_ids,
+            req.start_date,
+            req.end_date,
+            req.dc_number,
+        )
+        moves = [normalize_move(m) for m in raw_moves]
+        logger.info(
+            "GLS lookup: %d container IDs → %d moves  (%s→%s)",
+            len(req.container_ids), len(moves), req.start_date, req.end_date,
+        )
+        return {"moves": moves, "count": len(moves)}
+    except PermissionError as exc:
+        raise HTTPException(status_code=401, detail=str(exc))
+    except (ConnectionError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
 
 
 @app.get("/api/filters")

@@ -142,6 +142,102 @@ function printDashboard() {
 }
 window.printDashboard = printDashboard;
 
+// ── GLS Move History Lookup ────────────────────────────────────────────────
+// Cache: itemNumber -> {moves: [...], loading: bool, error: str|null}
+const _glsCache = new Map();
+
+async function lookupGLSForItem(itemNumber, containerIds, startDate, endDate) {
+    const resultDiv = document.getElementById(`gls-result-${CSS.escape(itemNumber)}`);
+    const btn       = document.getElementById(`gls-btn-${CSS.escape(itemNumber)}`);
+    if (!resultDiv) return;
+
+    // Show cached result immediately
+    if (_glsCache.has(itemNumber)) {
+        renderGLSResult(resultDiv, _glsCache.get(itemNumber));
+        return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = 'Looking up\u2026'; }
+    resultDiv.innerHTML = '<p style="color:#6b7280;font-size:12px;padding:8px 0">Fetching GLS move history\u2026</p>';
+
+    try {
+        const resp = await fetch('/api/lookup-gls', {
+            method:  'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify({
+                container_ids: containerIds,
+                start_date:    startDate,
+                end_date:      endDate,
+            }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+            const entry = { error: data.detail || `HTTP ${resp.status}` };
+            _glsCache.set(itemNumber, entry);
+            renderGLSResult(resultDiv, entry);
+            return;
+        }
+        const entry = { moves: data.moves || [] };
+        _glsCache.set(itemNumber, entry);
+        renderGLSResult(resultDiv, entry);
+        if (btn) { btn.textContent = `\u2705 ${data.count} move${data.count !== 1 ? 's' : ''}`; }
+    } catch (err) {
+        const entry = { error: err.message };
+        renderGLSResult(resultDiv, entry);
+        if (btn) { btn.disabled = false; btn.textContent = 'Lookup GLS Moves'; }
+    }
+}
+
+function renderGLSResult(container, entry) {
+    if (entry.error) {
+        if (entry.error.includes('No GLS WMT-Token') || entry.error.includes('401')) {
+            container.innerHTML = `
+            <div style="background:#fff7e6;border:1px solid #ffc220;border-radius:8px;padding:12px 14px;font-size:12px;color:#7a4500">
+                <strong>\u26a0\ufe0f GLS Token Not Synced</strong><br>
+                Open GLS in your browser, then click <strong>Sync GLS Token</strong> in the
+                browser extension popup. Token expires with your GLS session.
+            </div>`;
+        } else {
+            container.innerHTML = `<div style="background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:10px;font-size:12px;color:#991b1b">Error: ${esc(entry.error)}</div>`;
+        }
+        return;
+    }
+    const moves = entry.moves || [];
+    if (!moves.length) {
+        container.innerHTML = '<p style="color:#9ca3af;font-size:12px;padding:4px 0">No move records found for this date range.</p>';
+        return;
+    }
+    const th = t => `<th style="padding:6px 8px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;background:#f9fafb;border-bottom:2px solid #e5e7eb;white-space:nowrap">${t}</th>`;
+    const td = (v, extra='') => `<td style="padding:6px 8px;font-size:11px;${extra}">${esc(String(v ?? '\u2014'))}</td>`;
+    const statusColor = s => {
+        const sl = (s || '').toLowerCase();
+        if (sl.includes('complet')) return 'color:#16a34a;font-weight:700';
+        if (sl.includes('cancel'))  return 'color:#dc2626;font-weight:700';
+        if (sl.includes('pending') || sl.includes('assign')) return 'color:#d97706;font-weight:700';
+        return 'color:#374151';
+    };
+    const rows = moves.map(m => `<tr style="border-bottom:1px solid #f3f4f6">
+        ${td(m.move_id, 'font-family:monospace;color:#1d4ed8')}
+        ${td(m.creation_date, 'white-space:nowrap;color:#6b7280')}
+        ${td(m.container_id, 'font-family:monospace')}
+        ${td(m.priority)}
+        ${td(m.user_id)}
+        ${td(m.move_type)}
+        <td style="padding:6px 8px;font-size:11px;${statusColor(m.status)}">${esc(m.status ?? '\u2014')}</td>
+        ${td(m.from_location, 'font-family:monospace')}
+        ${td(m.to_location,   'font-family:monospace;color:#0053e2')}
+        ${td(m.whse_area)}
+    </tr>`).join('');
+    container.innerHTML = `
+    <div style="overflow-x:auto;border-radius:8px;border:1px solid #e5e7eb;margin-top:8px">
+        <table style="width:100%;border-collapse:collapse;font-family:inherit">
+            <thead><tr>${th('Move ID')}${th('Date')}${th('Container')}${th('Pri')}${th('User')}${th('Type')}${th('Status')}${th('From')}${th('To')}${th('Whse')}</tr></thead>
+            <tbody>${rows}</tbody>
+        </table>
+    </div>`;
+}
+window.lookupGLSForItem = lookupGLSForItem;
+
 // ── AIS Trailer Lookup ──────────────────────────────────────────────
 async function lookupTrailers() {
     const btn  = document.getElementById('trailer-lookup-btn');
