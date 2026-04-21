@@ -147,9 +147,14 @@ window.printDashboard = printDashboard;
 const _glsCache = new Map();
 
 async function lookupGLSForItem(itemNumber, containerIds, startDate, endDate) {
-    const resultDiv = document.getElementById(`gls-result-${CSS.escape(itemNumber)}`);
-    const btn       = document.getElementById(`gls-btn-${CSS.escape(itemNumber)}`);
-    if (!resultDiv) return;
+    // Must match the safeId used when building the modal HTML.
+    const safeId    = String(itemNumber).replace(/[^a-zA-Z0-9]/g, '_');
+    const resultDiv = document.getElementById(`gls-result-${safeId}`);
+    const btn       = document.getElementById(`gls-btn-${safeId}`);
+    if (!resultDiv) {
+        console.error('[GLS] result div not found for safeId:', safeId, '(item:', itemNumber, ')');
+        return;
+    }
 
     // Show cached result immediately
     if (_glsCache.has(itemNumber)) {
@@ -168,6 +173,7 @@ async function lookupGLSForItem(itemNumber, containerIds, startDate, endDate) {
                 container_ids: containerIds,
                 start_date:    startDate,
                 end_date:      endDate,
+                dc_number:     DC_NUMBER,
             }),
         });
         const data = await resp.json();
