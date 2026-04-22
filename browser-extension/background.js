@@ -27,6 +27,26 @@ let lastAISSess   = null;
 let lastAISSyncAt = null;
 let lastGLSToken  = null;
 let lastGLSSyncAt = null;
+let lastGLSUserId = null;
+let lastGLSBuId   = null;
+let lastGLSSecId  = null;
+
+// ── Restore GLS state from storage on service-worker startup ─────────────────
+// MV3 service workers are killed and restarted regularly. Without this,
+// lastGLSToken is always null after a restart, so the popup "Sync Now" button
+// silently fails even though we captured a valid token earlier.
+chrome.storage.local.get(
+  ['_gls_token_raw', '_gls_user_id_raw', '_gls_bu_id_raw', '_gls_sec_id_raw'],
+  (items) => {
+    if (items._gls_token_raw) {
+      lastGLSToken  = items._gls_token_raw;
+      lastGLSUserId = items._gls_user_id_raw || '';
+      lastGLSBuId   = items._gls_bu_id_raw   || '';
+      lastGLSSecId  = items._gls_sec_id_raw  || '';
+      console.log('[RDC GLS Sync] Restored token from storage on SW startup. User:', lastGLSUserId);
+    }
+  }
+);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. SSOTOKEN — receive from content script, push to dashboard
@@ -71,21 +91,31 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const now = Date.now();
     if (msg.token === lastGLSToken && lastGLSSyncAt && (now - lastGLSSyncAt) < GLS_DEBOUNCE_MS) return;
     lastGLSToken  = msg.token;
+    lastGLSUserId = msg.user_id     || '';
+    lastGLSBuId   = msg.bu_id       || '';
+    lastGLSSecId  = msg.security_id || '';
     lastGLSSyncAt = now;
-    pushGLSToken(msg.token, msg.user_id, msg.bu_id, msg.security_id, msg.synced_at);
+    // Persist raw creds so they survive service-worker restarts
+    chrome.storage.local.set({
+      _gls_token_raw:   lastGLSToken,
+      _gls_user_id_raw: lastGLSUserId,
+      _gls_bu_id_raw:   lastGLSBuId,
+      _gls_sec_id_raw:  lastGLSSecId,
+    });
+    pushGLSToken(lastGLSToken, lastGLSUserId, lastGLSBuId, lastGLSSecId, msg.synced_at);
   }
 
-  // Popup "Sync GLS Token" button — force immediate push
+  // Popup "Sync GLS Token" button — force immediate push using stored creds
   if (msg.type === 'SYNC_GLS_TOKEN_NOW') {
     if (lastGLSToken) {
-      pushGLSToken(lastGLSToken, null, null, null, new Date().toISOString())
+      pushGLSToken(lastGLSToken, lastGLSUserId, lastGLSBuId, lastGLSSecId, new Date().toISOString())
         .then(r => { try { sendResponse(r); } catch(_) {} });
     } else {
       // No WMT-Token captured yet, but try pushing JSESSIONID alone so it
       // at least gets stored for when the token arrives.
       readGLSJsessionId().then(jsid => {
         const msg = jsid
-          ? 'JSESSIONID captured but WMT-Token missing — open GLS Move Management.'
+          ? 'JSESSIONID captured but WMT-Token missing \u2014 open GLS Move Management.'
           : 'No GLS credentials captured yet. Open GLS Move Management in your browser first.';
         sendResponse({ ok: false, jsessionid_set: !!jsid, error: msg });
       });

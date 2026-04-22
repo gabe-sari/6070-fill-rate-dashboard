@@ -33,6 +33,7 @@ injected.textContent = `
     }, '*');
   }
 
+  /* ── XHR interceptor ──────────────────────────────────────────────────── */
   var _set = XMLHttpRequest.prototype.setRequestHeader;
   var _captured = {};
 
@@ -46,6 +47,26 @@ injected.textContent = `
       relay(_captured.token, _captured.user_id, _captured.bu_id, _captured.security_id);
     }
     return _set.apply(this, arguments);
+  };
+
+  /* ── Fetch API interceptor ──────────────────────────────────────────────── */
+  /* GLS may use fetch() rather than XHR; Angular HttpClient can use either.  */
+  var _origFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    try {
+      var headers = (init && init.headers) || {};
+      var get = function(h) {
+        if (headers instanceof Headers) return headers.get(h) || '';
+        // Plain object — try both original case and lowercase
+        return headers[h] || headers[h.toLowerCase()] || '';
+      };
+      var t  = get('WMT-Token')       || get('wmt-token');
+      var u  = get('WMT-UserId')      || get('wmt-userid');
+      var b  = get('WMT-BusinessUnitId') || get('wmt-businessunitid');
+      var s  = get('WMT-Security-Id') || get('wmt-security-id');
+      if (t) relay(t, u, b, s);
+    } catch(e) {}
+    return _origFetch(input, init);
   };
 
   /* Scan sessionStorage on load too (token may already be there). */
