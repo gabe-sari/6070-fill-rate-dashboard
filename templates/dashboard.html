@@ -247,7 +247,9 @@ function renderGLSResult(container, entry) {
     };
     const rows = moves.map(m => `<tr style="border-bottom:1px solid #f3f4f6">
         ${td(m.move_id, 'font-family:monospace;color:#1d4ed8')}
-        ${td(m.creation_date, 'white-space:nowrap;color:#6b7280')}
+        ${td(m.creation_date, 'white-space:nowrap;color:#9ca3af;font-size:10px')}
+        ${td(m.started_on,    'white-space:nowrap;color:#6b7280')}
+        ${td(m.completed_on,  'white-space:nowrap;color:#6b7280')}
         ${td(m.container_id, 'font-family:monospace')}
         ${td(m.priority)}
         ${td(m.user_id)}
@@ -260,7 +262,7 @@ function renderGLSResult(container, entry) {
     container.innerHTML = `
     <div style="overflow-x:auto;border-radius:8px;border:1px solid #e5e7eb;margin-top:8px">
         <table style="width:100%;border-collapse:collapse;font-family:inherit">
-            <thead><tr>${th('Move ID')}${th('Date')}${th('Container')}${th('Pri')}${th('User')}${th('Type')}${th('Status')}${th('From')}${th('To')}${th('Whse')}</tr></thead>
+            <thead><tr>${th('Move ID')}${th('Created')}${th('Start Date')}${th('Complete Date')}${th('Container')}${th('Pri')}${th('User')}${th('Type')}${th('Status')}${th('From')}${th('To')}${th('Whse')}</tr></thead>
             <tbody>${rows}</tbody>
         </table>
     </div>

@@ -286,6 +286,9 @@ def normalize_move(move: dict, *, _debug_logged: list | None = None) -> dict:
     return {
         "move_id":       g("id", "moveId", "moveID"),
         "creation_date": date_field("createDate", "creationDate", "createTs"),
+        # GLS timestamp lifecycle: created → worker picks it up (startedOn) → finished (completedOn)
+        "started_on":    date_field("startedOn",   "startDate",     "startTs"),
+        "completed_on":  date_field("completedOn", "completedDate", "completedTs"),
         "container_id":  g("containerTag", "containerId", "containerTagId"),
         "priority":      g("priority", "movePriority"),
         # assignedTo = operator who will execute; assignedBy = supervisor who created it
