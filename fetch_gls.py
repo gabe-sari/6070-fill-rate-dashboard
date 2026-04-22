@@ -200,34 +200,71 @@ def fetch_move_history(
 def normalize_move(move: dict, *, _debug_logged: list | None = None) -> dict:
     """Flatten a raw GLS move object into a display-friendly dict.
 
-    Tries multiple key variants in priority order to handle API quirks.
-    Pass _debug_logged=[] on the first call to log available keys once.
+    The GLS API returns a mix of nested user objects and epoch-ms timestamps,
+    so we deal with both here rather than in the template.
     """
     if _debug_logged is not None and not _debug_logged:
         _debug_logged.append(True)
-        logger.info("[GLS normalize] raw keys on first move: %s", sorted(move.keys()))
-        logger.info("[GLS normalize] raw values: %s", {k: move[k] for k in sorted(move.keys())})
+        logger.info("[GLS normalize] raw keys: %s", sorted(move.keys()))
+        logger.info("[GLS normalize] raw values: %s", move)
 
+    # ── Helpers ──────────────────────────────────────────────────────────────
     def g(*keys: str, default: Any = None) -> Any:
-        """Return first non-None, non-empty-string value matching any key."""
+        """First non-None, non-empty-string value across candidate keys."""
         for k in keys:
             v = move.get(k)
             if v is not None and v != "":
                 return v
         return default
 
+    def user_id_from(field: str) -> str | None:
+        """Pull userID out of a nested GLS user object."""
+        obj = move.get(field)
+        if not isinstance(obj, dict):
+            return None
+        uid = obj.get("userID") or obj.get("userId") or obj.get("userName")
+        return str(uid).strip() if uid else None
+
+    def epoch_ms_to_str(v: Any) -> str | None:
+        """Convert epoch milliseconds int → 'YYYY-MM-DD HH:MM' UTC."""
+        if v is None:
+            return None
+        try:
+            dt = datetime.fromtimestamp(int(v) / 1000, tz=timezone.utc)
+            return dt.strftime("%Y-%m-%d %H:%M")
+        except (ValueError, OSError, OverflowError):
+            return str(v)
+
+    def date_field(*keys: str) -> str | None:
+        """Try keys; convert epoch-ms ints, pass ISO strings through."""
+        for k in keys:
+            v = move.get(k)
+            if v is None or v == "":
+                continue
+            return epoch_ms_to_str(v) if isinstance(v, (int, float)) else str(v)
+        return None
+
+    def infer_status() -> str | None:
+        """Try explicit status fields first; fall back to completedOn presence."""
+        v = g("status", "statusDescription", "moveStatus", "moveStatusCode")
+        if v:
+            return str(v)
+        if move.get("completedOn"):
+            return "Completed"
+        return None
+
+    # ── Mapping ───────────────────────────────────────────────────────────────
     return {
-        "move_id":       g("moveId", "id", "moveID"),
-        "creation_date": g("creationDate", "createDate", "createdDate", "createTs"),
-        "container_id":  g("containerTag", "containerId", "containerTagId", "containerID"),
+        "move_id":       g("id", "moveId", "moveID"),
+        "creation_date": date_field("createDate", "creationDate", "createTs"),
+        "container_id":  g("containerTag", "containerId", "containerTagId"),
         "priority":      g("priority", "movePriority"),
-        "user_id":       g("userId", "assignedUserId", "operatorId",
-                           "assignedTo", "user", "executedByUserId",
-                           "createdByUserId", "userAssignedId"),
+        # assignedTo = operator who will execute; assignedBy = supervisor who created it
+        "user_id":       user_id_from("assignedTo") or user_id_from("assignedBy"),
         "move_type":     g("typeDescription", "moveType", "moveTypeCode", "type"),
-        "status":        g("status", "statusDescription", "moveStatus", "moveStatusCode"),
-        "from_location": g("fromLocation", "fromLoc", "fromModule", "sourceLocation"),
-        "to_location":   g("toLocation", "toLoc", "toWhLoc", "destLocation"),
+        "status":        infer_status(),
+        "from_location": g("fromWhLoc", "fromLocation", "fromLoc", "fromModule"),
+        "to_location":   g("toWhLoc", "toLocation", "toLoc", "destLocation"),
         "whse_area":     g("whseArea", "warehouseArea", "area"),
         "sub_center":    g("subCenter", "subcenter", "subCenterId"),
         "batch_number":  g("batchNumber", "batch", "batchId"),
