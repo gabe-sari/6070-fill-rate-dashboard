@@ -308,34 +308,46 @@ function buildModalBody(recs) {
 
     let glsSection = '';
     if (containerIds.length > 0) {
-        // Use a simple alphanumeric ID — CSS.escape produces backslash sequences
-        // that confuse getElementById since JS strings don't interpret CSS escapes.
+        // Safe DOM id — no CSS.escape backslash weirdness.
         const safeId  = String(first.item_number).replace(/[^a-zA-Z0-9]/g, '_');
-        const startDt = dates[0]  || new Date().toISOString().slice(0,10);
-        const endDt   = dates[dates.length-1] || startDt;
-        // JSON.stringify adds double-quotes; replace with &quot; so they don't
-        // break the onclick="..." HTML attribute.
-        const argsHtml = [
+        // Pass the earliest GDP record date as the anchor; lookupGLSForItem
+        // subtracts lookbackDays and adds a +1-day tail buffer itself.
+        // GDP review_date is putaway date; GLS moves are created during
+        // receiving, often 1-3 days earlier — so 14-day lookback is the
+        // minimum safe window.
+        const baseDt   = dates[0] || new Date().toISOString().slice(0, 10);
+        // Stringify + &quot;-escape so double-quotes don't shatter the onclick attr.
+        const baseArgs = [
             JSON.stringify(first.item_number),
             JSON.stringify(containerIds),
-            JSON.stringify(startDt),
-            JSON.stringify(endDt),
+            JSON.stringify(baseDt),
         ].map(s => s.replace(/"/g, '&quot;')).join(', ');
+        // The range select id is needed inside the onclick — pre-escape the quotes.
+        const rangeSelId = `gls-range-${safeId}`;
+        const onclickStr = `lookupGLSForItem(${baseArgs}, +document.getElementById(&quot;${rangeSelId}&quot;).value)`;
 
         glsSection = `
         <div style="margin-top:20px;padding-top:16px;border-top:2px solid #e5e7eb">
-            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
                 <span style="font-size:18px">&#x1F4E6;</span>
                 <h3 style="margin:0;font-size:14px;font-weight:800;color:#111827">GLS Pallet Move History</h3>
                 <span style="font-size:11px;color:#6b7280">Container IDs: ${containerIds.map(id=>'<code style="font-family:monospace;background:#f3f4f6;padding:1px 5px;border-radius:4px">' + esc(id) + '</code>').join(' ')}</span>
-                <button id="gls-btn-${safeId}"
-                        onclick="lookupGLSForItem(${argsHtml})"
-                        style="margin-left:auto;background:#0053e2;color:#fff;border:none;border-radius:8px;
-                               padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;
-                               transition:background .15s"
-                        onmouseover="this.style.background='#0044c0'" onmouseout="this.style.background='#0053e2'">
-                    &#x1F50D; Lookup GLS Moves
-                </button>
+                <div style="margin-left:auto;display:flex;align-items:center;gap:6px">
+                    <select id="${rangeSelId}"
+                            style="font-size:12px;border-radius:6px;border:1px solid #d1d5db;
+                                   padding:5px 8px;cursor:pointer;background:#fff;color:#374151">
+                        <option value="14">Last 14 days</option>
+                        <option value="30">Last 30 days</option>
+                    </select>
+                    <button id="gls-btn-${safeId}"
+                            onclick="${onclickStr}"
+                            style="background:#0053e2;color:#fff;border:none;border-radius:8px;
+                                   padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer;
+                                   white-space:nowrap;transition:background .15s"
+                            onmouseover="this.style.background='#0044c0'" onmouseout="this.style.background='#0053e2'">
+                        &#x1F50D; Lookup GLS Moves
+                    </button>
+                </div>
             </div>
             <div id="gls-result-${safeId}">
                 <p style="color:#9ca3af;font-size:12px;padding:4px 0">
