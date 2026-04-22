@@ -81,7 +81,13 @@ function openItemModal(itemNumber) {
     subtitle.textContent = `Item #${itemNumber}`;
     title.textContent    = first.item_description || '(no description)';
 
-    body.innerHTML = buildModalBody(itemRecs);
+    // Sort once + store for pagination (avoids re-sort on every page turn)
+    _itemModalRows = [...itemRecs].sort((a, b) => {
+        const d = (a.review_date||'').localeCompare(b.review_date||'');
+        return d !== 0 ? d : String(a.store_number||'').localeCompare(String(b.store_number||''));
+    });
+    _itemModalPage = 1;
+    body.innerHTML = buildModalBody(_itemModalRows, 1);
 
     modal.style.display = 'block';
     document.body.style.overflow = 'hidden';
@@ -160,21 +166,117 @@ function printModalItem() {
     win.document.close();
 }
 
-function buildModalBody(recs) {
-    const first  = recs[0];
-    const dates  = [...new Set(recs.map(r => r.review_date).filter(Boolean))].sort();
-    const stores = new Set(recs.map(r => r.store_number).filter(Boolean));
+// ── Item-detail modal pagination state ──────────────────────────────────────────────
+const ITEM_MODAL_PAGE_SIZE = 10;
+let _itemModalRows = [];   // pre-sorted; set in openItemModal
+let _itemModalPage = 1;
+
+function goItemPage(n) {
+    const totalPages = Math.max(1, Math.ceil(_itemModalRows.length / ITEM_MODAL_PAGE_SIZE));
+    if (n < 1 || n > totalPages) return;
+    _itemModalPage = n;
+    // Replace only the table+pagination section; preserve GLS results
+    const section = document.getElementById('item-detail-table-section');
+    if (section) {
+        section.innerHTML = buildItemTableSection(_itemModalRows, n);
+    }
+    // Scroll the table back into view nicely
+    section?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+window.goItemPage = goItemPage;
+
+/** Build just the paginated table + pagination bar for store-level records. */
+function buildItemTableSection(sortedRecs, page) {
+    const total      = sortedRecs.length;
+    const totalPages = Math.max(1, Math.ceil(total / ITEM_MODAL_PAGE_SIZE));
+    const start      = (page - 1) * ITEM_MODAL_PAGE_SIZE;
+    const pageRecs   = sortedRecs.slice(start, start + ITEM_MODAL_PAGE_SIZE);
+    const end        = Math.min(start + ITEM_MODAL_PAGE_SIZE, total);
+
+    const th = t => `<th style="padding:8px 10px;text-align:left;font-size:10px;font-weight:700;
+                                text-transform:uppercase;letter-spacing:.04em;color:#6b7280;
+                                white-space:nowrap;background:#f9fafb;border-bottom:2px solid #e5e7eb">${t}</th>`;
+
+    const flagCell = r => {
+        const f = [];
+        const dropH = r.unload_sla_drop_threshold || 48;
+        if (r.unload_sla_drop_miss) f.push(`<span style="background:#fef9c3;color:#92400e;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">DROP&gt;${dropH}h</span>`);
+        if (r.unload_sla_live_miss) f.push('<span style="background:#ffedd5;color:#c2410c;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">LIVE&gt;4h</span>');
+        if (r.putaway_sla_miss)     f.push('<span style="background:#fee2e2;color:#b91c1c;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">PUT&gt;8h</span>');
+        return f.join(' ') || '<span style="color:#d1d5db">\u2014</span>';
+    };
+
+    const rows = pageRecs.map(r => `
+        <tr style="border-bottom:1px solid #f3f4f6">
+            <td style="padding:7px 10px;font-size:12px;white-space:nowrap;color:#374151">${esc(r.review_date||'—')}</td>
+            <td style="padding:7px 10px;font-size:12px;font-weight:700;color:#374151">${esc(String(r.store_number||'—'))}</td>
+            <td style="padding:7px 10px;font-size:13px;font-weight:800;color:#b91c1c;text-align:right">${N(r.obsl_miss)}</td>
+            <td style="padding:7px 10px;font-size:11px;color:#6b7280;white-space:nowrap">${esc(r.gate_in_timestamp||'—')}</td>
+            <td style="padding:7px 10px;font-size:11px;color:#6b7280;white-space:nowrap">${esc(r.receiving_timestamp||'—')}</td>
+            <td style="padding:7px 10px;font-size:11px;color:#6b7280;white-space:nowrap">${esc(r.putaway_timestamp||'—')}</td>
+            <td style="padding:7px 10px;font-size:12px;text-align:right;${r.gate_to_receiving_hours>48?'color:#c2410c;font-weight:700':''}"
+                >${F1(r.gate_to_receiving_hours)}</td>
+            <td style="padding:7px 10px;font-size:12px;text-align:right;${r.receiving_to_putaway_hours>8?'color:#b91c1c;font-weight:700':''}"
+                >${F1(r.receiving_to_putaway_hours)}</td>
+            <td style="padding:7px 10px;font-size:11px;color:#6b7280;white-space:nowrap">${esc(r.tup_snapshot_ts||'—')}</td>
+            <td style="padding:7px 10px;font-size:12px;text-align:right">${F1(r.gate_to_tup_hours)}</td>
+            <td style="padding:7px 10px;font-size:12px;text-align:right">${F1(r.tup_to_received_hours)}</td>
+            <td style="padding:7px 10px">${flagCell(r)}</td>
+        </tr>`).join('');
+
+    // Pagination bar — only shown when there's more than one page
+    const btnOn  = `style="padding:5px 14px;border-radius:7px;font-size:12px;font-weight:700;
+                           cursor:pointer;border:2px solid #d1d5db;background:#fff;color:#374151;
+                           transition:border-color .15s"`;
+    const btnOff = `style="padding:5px 14px;border-radius:7px;font-size:12px;font-weight:700;
+                           cursor:not-allowed;border:2px solid #e5e7eb;background:#f9fafb;color:#d1d5db"`;
+
+    const paging = totalPages <= 1 ? '' : `
+    <div style="display:flex;align-items:center;justify-content:space-between;
+                flex-wrap:wrap;gap:8px;margin-top:10px;padding-top:10px;
+                border-top:1px solid #e5e7eb">
+        <button ${page > 1 ? btnOn + ' onclick="goItemPage(' + (page-1) + ')"' : btnOff + ' disabled'}>&#8592; Prev</button>
+        <span style="font-size:12px;color:#6b7280">
+            <strong style="color:#111827">Page ${page} of ${totalPages}</strong>
+            &nbsp;&mdash;&nbsp;rows ${(start+1).toLocaleString()}–${end.toLocaleString()}
+            of ${total.toLocaleString()}
+        </span>
+        <button ${page < totalPages ? btnOn + ' onclick="goItemPage(' + (page+1) + ')"' : btnOff + ' disabled'}>Next &#8594;</button>
+    </div>`;
+
+    return `
+    <p style="font-size:12px;font-weight:700;color:#374151;margin:0 0 8px">
+        Store-level breakdown &mdash; ${total} record${total!==1?'s':''}
+    </p>
+    <div style="overflow-x:auto;border-radius:10px;border:1px solid #e5e7eb">
+        <table style="width:100%;border-collapse:collapse;font-family:inherit">
+            <thead><tr>
+                ${th('Date')} ${th('Store')} ${th('OBSL Miss')} ${th('Gate-In')}
+                ${th('Receiving')} ${th('Putaway')} ${th('Gate\u2192Rcv h')}
+                ${th('Rcv\u2192Put h')} ${th('TUP Declared')} ${th('Gate\u2192TUP h')}
+                ${th('TUP\u2192Rcv h')} ${th('SLA Flags')}
+            </tr></thead>
+            <tbody>${rows}</tbody>
+        </table>
+    </div>
+    ${paging}`;
+}
+
+function buildModalBody(sortedRecs, page) {
+    const first  = sortedRecs[0];
+    const dates  = [...new Set(sortedRecs.map(r => r.review_date).filter(Boolean))].sort();
+    const stores = new Set(sortedRecs.map(r => r.store_number).filter(Boolean));
 
     // Aggregate stats
-    const totalMiss   = recs.reduce((s, r) => s + (r.obsl_miss || 0), 0);
-    const g2rVals     = recs.map(r => r.gate_to_receiving_hours).filter(v => v != null);
-    const r2pVals     = recs.map(r => r.receiving_to_putaway_hours).filter(v => v != null);
-    const overVals    = recs.map(r => r.putaway_sla_hours_over).filter(v => v != null);
+    const totalMiss   = sortedRecs.reduce((s, r) => s + (r.obsl_miss || 0), 0);
+    const g2rVals     = sortedRecs.map(r => r.gate_to_receiving_hours).filter(v => v != null);
+    const r2pVals     = sortedRecs.map(r => r.receiving_to_putaway_hours).filter(v => v != null);
+    const overVals    = sortedRecs.map(r => r.putaway_sla_hours_over).filter(v => v != null);
     const avg         = arr => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : null;
 
-    const dropMisses  = recs.filter(r => r.unload_sla_drop_miss);
-    const liveMisses  = recs.filter(r => r.unload_sla_live_miss);
-    const putMisses   = recs.filter(r => r.putaway_sla_miss);
+    const dropMisses  = sortedRecs.filter(r => r.unload_sla_drop_miss);
+    const liveMisses  = sortedRecs.filter(r => r.unload_sla_live_miss);
+    const putMisses   = sortedRecs.filter(r => r.putaway_sla_miss);
     const avgOver     = avg(overVals);
 
     // ─ Meta strip ────────────────────────────────────────────────────────────────
@@ -247,64 +349,14 @@ function buildModalBody(recs) {
             putOver != null ? `Avg ${F1(putOver)}h over the 8-hr deadline` : '')}
     </div>`;
 
-    // ─ Store-level detail table ─────────────────────────────────────────────────────────
-    const th = t => `<th style="padding:8px 10px;text-align:left;font-size:10px;font-weight:700;
-                                text-transform:uppercase;letter-spacing:.04em;color:#6b7280;
-                                white-space:nowrap;background:#f9fafb;border-bottom:2px solid #e5e7eb">${t}</th>`;
+    // ─ Store-level detail table (paginated via buildItemTableSection) ─────────────────────
+    // Wrapped in a named div so goItemPage() can replace just this section
+    // without blowing away the GLS lookup results below it.
+    const table = `<div id="item-detail-table-section">${buildItemTableSection(sortedRecs, page)}</div>`;
 
-    const sorted = [...recs].sort((a, b) => {
-        const d = (a.review_date||'').localeCompare(b.review_date||'');
-        return d !== 0 ? d : String(a.store_number||'').localeCompare(String(b.store_number||''));
-    });
-
-    const flagCell = r => {
-        const f = [];
-        const dropH = r.unload_sla_drop_threshold || 48;
-        if (r.unload_sla_drop_miss) f.push(`<span style="background:#fef9c3;color:#92400e;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">DROP&gt;${dropH}h</span>`);
-        if (r.unload_sla_live_miss) f.push('<span style="background:#ffedd5;color:#c2410c;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">LIVE&gt;4h</span>');
-        if (r.putaway_sla_miss)     f.push('<span style="background:#fee2e2;color:#b91c1c;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">PUT&gt;8h</span>');
-        return f.join(' ') || '<span style="color:#d1d5db">\u2014</span>';
-    };
-
-    const rows = sorted.map(r => `
-        <tr style="border-bottom:1px solid #f3f4f6">
-            <td style="padding:7px 10px;font-size:12px;white-space:nowrap;color:#374151">${esc(r.review_date||'—')}</td>
-            <td style="padding:7px 10px;font-size:12px;font-weight:700;color:#374151">${esc(String(r.store_number||'—'))}</td>
-            <td style="padding:7px 10px;font-size:13px;font-weight:800;color:#b91c1c;text-align:right">${N(r.obsl_miss)}</td>
-            <td style="padding:7px 10px;font-size:11px;color:#6b7280;white-space:nowrap">${esc(r.gate_in_timestamp||'—')}</td>
-            <td style="padding:7px 10px;font-size:11px;color:#6b7280;white-space:nowrap">${esc(r.receiving_timestamp||'—')}</td>
-            <td style="padding:7px 10px;font-size:11px;color:#6b7280;white-space:nowrap">${esc(r.putaway_timestamp||'—')}</td>
-            <td style="padding:7px 10px;font-size:12px;text-align:right;${r.gate_to_receiving_hours>48?'color:#c2410c;font-weight:700':''}"
-                >${F1(r.gate_to_receiving_hours)}</td>
-            <td style="padding:7px 10px;font-size:12px;text-align:right;${r.receiving_to_putaway_hours>8?'color:#b91c1c;font-weight:700':''}"
-                >${F1(r.receiving_to_putaway_hours)}</td>
-            <td style="padding:7px 10px;font-size:11px;color:#6b7280;white-space:nowrap">${esc(r.tup_snapshot_ts||'—')}</td>
-            <td style="padding:7px 10px;font-size:12px;text-align:right">${F1(r.gate_to_tup_hours)}</td>
-            <td style="padding:7px 10px;font-size:12px;text-align:right">${F1(r.tup_to_received_hours)}</td>
-            <td style="padding:7px 10px">${flagCell(r)}</td>
-        </tr>`).join('');
-
-    const table = `
-    <p style="font-size:12px;font-weight:700;color:#374151;margin:0 0 8px">
-        Store-level breakdown &mdash; ${sorted.length} record${sorted.length!==1?'s':''}
-        across ${stores.size} store${stores.size!==1?'s':''} on ${dates.length} date${dates.length!==1?'s':''}
-        <span style="color:#9ca3af;font-weight:400">(${dateRange})</span>
-    </p>
-    <div style="overflow-x:auto;border-radius:10px;border:1px solid #e5e7eb">
-        <table style="width:100%;border-collapse:collapse;font-family:inherit">
-            <thead><tr>
-                ${th('Date')} ${th('Store')} ${th('OBSL Miss')} ${th('Gate-In')}
-                ${th('Receiving')} ${th('Putaway')} ${th('Gate→Rcv h')}
-                ${th('Rcv→Put h')} ${th('TUP Declared')} ${th('Gate→TUP h')}
-                ${th('TUP→Rcv h')} ${th('SLA Flags')}
-            </tr></thead>
-            <tbody>${rows}</tbody>
-        </table>
-    </div>`;
-
-    // ─ GLS Pallet Move History ───────────────────────────────────────────────────────
+    // ─ GLS Pallet Move History ───────────────────────────────────────────────────
     // Collect unique container IDs from all records for this item.
-    const containerIds = [...new Set(recs.map(r => r.container_id).filter(Boolean))];
+    const containerIds = [...new Set(sortedRecs.map(r => r.container_id).filter(Boolean))];
 
     let glsSection = '';
     if (containerIds.length > 0) {
