@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "RDC Fill Rate - Token Sync",
-  "version": "1.4.0",
-  "description": "Auto-syncs GDP SSOTOKEN, AIS Looker session, and GLS WMT-Token to the RDC Fill Rate Dashboard.",
+  "version": "1.5.0",
+  "description": "Auto-syncs GDP SSOTOKEN, AIS Looker session, and GLS WMT-Token + JSESSIONID to the RDC Fill Rate Dashboard.",
 
   "permissions": [
     "storage",

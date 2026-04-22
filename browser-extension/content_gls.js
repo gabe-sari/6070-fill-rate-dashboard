@@ -102,6 +102,13 @@ function pollGLSSession() {
 pollGLSSession();
 setInterval(pollGLSSession, 3000);
 
+// Pre-capture the JSESSIONID cookie via background (HttpOnly — page JS can't see it).
+// This fires early so the cookie is ready even if WMT-Token hasn't appeared yet.
+try { chrome.runtime.sendMessage({ type: 'CHECK_GLS_COOKIE' }); } catch (_) {}
+setTimeout(() => {
+  try { chrome.runtime.sendMessage({ type: 'CHECK_GLS_COOKIE' }); } catch (_) {}
+}, 3_000);
+
 // ── Relay postMessages from injected script → background ─────────────────────
 window.addEventListener('message', (event) => {
   if (event.source !== window) return;

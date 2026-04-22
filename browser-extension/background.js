@@ -13,8 +13,9 @@
 
 const DASHBOARD_TOKEN_URL  = 'http://localhost:8001/api/update-token';
 const DASHBOARD_AIS_URL    = 'http://localhost:8001/api/update-looker-session';
-const DASHBOARD_GLS_URL    = 'http://localhost:8001/api/update-gls-token';
+const DASHBOARD_GLS_URL    = 'http://localhost:8001/api/update-gls-token';  // extension-format endpoint
 const LOOKER_ORIGIN        = 'https://lookersc.walmart.com';
+const GLS_ORIGIN           = 'http://nimservices.s06070.us.wal-mart.com';
 const LOOKER_COOKIE_NAME   = 'rack.session';
 const DEBOUNCE_MS          = 5_000;
 const AIS_DEBOUNCE_MS      = 30_000;  // cookie changes less often than the token
@@ -54,6 +55,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true; // keep channel open for async sendResponse
   }
 
+  // GLS page just loaded — grab JSESSIONID early (WMT-Token may not be
+  // in sessionStorage yet; it'll include it when it fires via GLS_TOKEN_FOUND)
+  if (msg.type === 'CHECK_GLS_COOKIE') {
+    readGLSJsessionId().then(jsid => {
+      if (jsid) {
+        chrome.storage.local.set({ gls_jsessionid_set: true });
+        console.log('[RDC GLS Sync] JSESSIONID pre-captured on page load.');
+      }
+    });
+  }
+
   // GLS token from content_gls.js
   if (msg.type === 'GLS_TOKEN_FOUND' && msg.token) {
     const now = Date.now();
@@ -69,7 +81,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       pushGLSToken(lastGLSToken, null, null, null, new Date().toISOString())
         .then(r => { try { sendResponse(r); } catch(_) {} });
     } else {
-      sendResponse({ ok: false, error: 'No GLS token captured yet. Open GLS in your browser first.' });
+      // No WMT-Token captured yet, but try pushing JSESSIONID alone so it
+      // at least gets stored for when the token arrives.
+      readGLSJsessionId().then(jsid => {
+        const msg = jsid
+          ? 'JSESSIONID captured but WMT-Token missing — open GLS Move Management.'
+          : 'No GLS credentials captured yet. Open GLS Move Management in your browser first.';
+        sendResponse({ ok: false, jsessionid_set: !!jsid, error: msg });
+      });
     }
     return true;
   }
@@ -143,10 +162,30 @@ function pushAISSession(session, xsrf) {
 }
 
 // ───────────────────────────────────────────────────────────────
-// 4. GLS WMT-Token push helper
+// 4. GLS: read JSESSIONID cookie then push everything together
 // ───────────────────────────────────────────────────────────────
-function pushGLSToken(token, userId, buId, securityId, synced_at) {
+
+/** Read the JSESSIONID cookie from the GLS origin (requires host_permissions). */
+async function readGLSJsessionId() {
+  try {
+    const cookie = await chrome.cookies.get({ url: GLS_ORIGIN, name: 'JSESSIONID' });
+    return cookie?.value || '';
+  } catch (err) {
+    console.warn('[RDC GLS Sync] cookies.get(JSESSIONID) failed:', err.message);
+    return '';
+  }
+}
+
+async function pushGLSToken(token, userId, buId, securityId, synced_at) {
   synced_at = synced_at || new Date().toISOString();
+
+  // Grab JSESSIONID from the GLS cookie store — HttpOnly so page JS can't see it.
+  const jsessionid = await readGLSJsessionId();
+
+  if (!jsessionid) {
+    console.warn('[RDC GLS Sync] JSESSIONID not found — user may need to open GLS first.');
+  }
+
   return fetch(DASHBOARD_GLS_URL, {
     method:  'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -155,20 +194,22 @@ function pushGLSToken(token, userId, buId, securityId, synced_at) {
       user_id:     userId     || '',
       bu_id:       buId       || '',
       security_id: securityId || '',
+      jsessionid:  jsessionid,
       synced_at,
     }),
   })
   .then(r => {
     const ok = r.ok;
     chrome.storage.local.set({
-      gls_token_preview:    token.slice(0, 20) + '\u2026',
-      gls_user_id:          userId || '',
-      gls_last_synced_at:   synced_at,
-      gls_dashboard_synced: ok,
+      gls_token_preview:      token.slice(0, 20) + '\u2026',
+      gls_user_id:            userId || '',
+      gls_jsessionid_set:     !!jsessionid,
+      gls_last_synced_at:     synced_at,
+      gls_dashboard_synced:   ok,
     });
-    if (ok) console.log('[RDC GLS Sync] WMT-Token pushed OK. User:', userId);
+    if (ok) console.log('[RDC GLS Sync] pushed OK. User:', userId, '| JSESSIONID:', jsessionid ? 'yes' : 'MISSING');
     else     console.warn('[RDC GLS Sync] Dashboard returned', r.status);
-    return { ok, synced_at, user_id: userId };
+    return { ok, synced_at, user_id: userId, jsessionid_set: !!jsessionid };
   })
   .catch(err => {
     chrome.storage.local.set({ gls_dashboard_synced: false });

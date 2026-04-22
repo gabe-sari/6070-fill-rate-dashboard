@@ -576,6 +576,7 @@ async def lookup_trailers(req: TrailerLookupRequest):
 # ── GLS Move Management ──────────────────────────────────────────────────────
 
 class GLSSessionPayload(BaseModel):
+    """Manual-paste / legacy form payload (field names match the HTML form)."""
     wmt_token:      str
     wmt_userid:     str
     jsessionid:     str
@@ -583,35 +584,82 @@ class GLSSessionPayload(BaseModel):
     security_id:    str = "11307"
 
 
-@app.post("/api/update-gls-session")
-async def update_gls_session(payload: GLSSessionPayload):
-    """Store GLS credentials pushed by the browser extension or manual paste."""
+class GLSExtensionPayload(BaseModel):
+    """Payload pushed by the browser extension (field names it actually sends)."""
+    token:       str
+    user_id:     str        = ""
+    bu_id:       str        = "7805"
+    security_id: str        = "11307"
+    jsessionid:  str        = ""   # filled by cookie capture in background.js
+    synced_at:   str | None = None
+
+
+def _apply_gls_creds(
+    token: str,
+    userid: str,
+    jsessionid: str,
+    businessunitid: str,
+    security_id: str,
+) -> None:
+    """Single source of truth for writing GLS state globals."""
     global _gls_token, _gls_userid, _gls_jsessionid
     global _gls_businessunitid, _gls_security_id, _gls_synced_at
-
-    _gls_token          = payload.wmt_token.strip()
-    _gls_userid         = payload.wmt_userid.strip()
-    _gls_jsessionid     = payload.jsessionid.strip()
-    _gls_businessunitid = payload.businessunitid.strip() or "7805"
-    _gls_security_id    = payload.security_id.strip()    or "11307"
+    _gls_token          = token.strip()
+    _gls_userid         = userid.strip()
+    _gls_jsessionid     = jsessionid.strip()
+    _gls_businessunitid = businessunitid.strip() or "7805"
+    _gls_security_id    = security_id.strip()    or "11307"
     _gls_synced_at      = datetime.now().isoformat()
-
     logger.info(
-        "GLS credentials saved: userid=%s  token_preview=%s...",
-        _gls_userid, _gls_token[:16],
+        "GLS creds updated: userid=%s  jsessionid=%s  token_preview=%s…",
+        _gls_userid,
+        "set" if _gls_jsessionid else "MISSING",
+        _gls_token[:16],
+    )
+
+
+@app.post("/api/update-gls-session")
+async def update_gls_session(payload: GLSSessionPayload):
+    """Store GLS credentials from the manual-paste form in the dashboard UI."""
+    _apply_gls_creds(
+        payload.wmt_token,
+        payload.wmt_userid,
+        payload.jsessionid,
+        payload.businessunitid,
+        payload.security_id,
     )
     return {"status": "ok", "userid": _gls_userid, "saved_at": _gls_synced_at}
+
+
+@app.post("/api/update-gls-token")
+async def update_gls_token(payload: GLSExtensionPayload):
+    """Store GLS credentials pushed by the browser extension.
+
+    This endpoint exists because the extension sends different field names
+    than the manual-paste form (token vs wmt_token, user_id vs wmt_userid, etc.).
+    JSESSIONID is optional here — the extension reads it via chrome.cookies
+    and includes it when available; if absent, the previous value is retained.
+    """
+    jsessionid = payload.jsessionid or _gls_jsessionid or ""
+    _apply_gls_creds(
+        payload.token,
+        payload.user_id,
+        jsessionid,
+        payload.bu_id,
+        payload.security_id,
+    )
+    return {"status": "ok", "userid": _gls_userid, "jsessionid_set": bool(jsessionid), "saved_at": _gls_synced_at}
 
 
 @app.get("/api/gls-status")
 async def gls_status():
     """Return whether GLS credentials are stored (no live ping)."""
     return {
-        "token_set":     bool(_gls_token),
-        "userid":        _gls_userid,
-        "session_set":   bool(_gls_jsessionid),
-        "saved_at":      _gls_synced_at,
-        "available":     GLS_FETCH_AVAILABLE,
+        "token_set":   bool(_gls_token),
+        "user_id":     _gls_userid,          # popup reads data.user_id
+        "session_set": bool(_gls_jsessionid), # popup reads data.session_set
+        "saved_at":    _gls_synced_at,
+        "available":   GLS_FETCH_AVAILABLE,
     }
 
 

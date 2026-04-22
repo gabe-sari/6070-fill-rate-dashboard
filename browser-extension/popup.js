@@ -138,7 +138,8 @@ function refreshGLSStatus() {
         const ageS    = savedAt ? (Date.now() - savedAt.getTime()) / 1000 : null;
         const fresh   = ageS != null && ageS < 3600;
         setBadge(glsBadge, fresh ? '\u2705 Synced' : '\u26A0 Aging', fresh ? 'green' : 'yellow');
-        glsPreview.textContent = data.user_id ? `\u2714 WMT-Token — ${data.user_id}` : '\u2714 WMT-Token saved';
+        const jNote = data.session_set ? '' : ' \u26a0\ufe0f no JSESSIONID';
+        glsPreview.textContent = data.user_id ? `\u2714 WMT-Token \u2014 ${data.user_id}${jNote}` : `\u2714 WMT-Token saved${jNote}`;
         glsTime.textContent    = savedAt
           ? `Last synced: ${relativeTime(savedAt.toISOString())} (${savedAt.toLocaleTimeString()})`
           : '';
