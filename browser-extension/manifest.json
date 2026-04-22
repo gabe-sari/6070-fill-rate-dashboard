@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RDC Fill Rate - Token Sync",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Auto-syncs GDP SSOTOKEN, AIS Looker session, and GLS WMT-Token + JSESSIONID to the RDC Fill Rate Dashboard.",
 
   "permissions": [
@@ -15,6 +15,9 @@
     "https://api.obsl.walmart.com/*",
     "https://lookersc.walmart.com/*",
     "http://nimservices.s06070.us.wal-mart.com/*",
+    "http://nimservices.s06070.us.wal-mart.com:7099/*",
+    "http://nimservices.s06040.us.wal-mart.com/*",
+    "http://nimservices.s06040.us.wal-mart.com:7099/*",
     "http://localhost:8001/*"
   ],
 
@@ -29,7 +32,10 @@
     },
     {
       "matches": [
-        "http://nimservices.s06070.us.wal-mart.com/*"
+        "http://nimservices.s06070.us.wal-mart.com/*",
+        "http://nimservices.s06070.us.wal-mart.com:7099/*",
+        "http://nimservices.s06040.us.wal-mart.com/*",
+        "http://nimservices.s06040.us.wal-mart.com:7099/*"
       ],
       "js": ["content_gls.js"],
       "run_at": "document_start"

@@ -277,6 +277,56 @@ manualBtn.addEventListener('click', () => {
   });
 });
 
+// ── Manual GLS token paste ───────────────────────────────────────────────────
+const manualGLSInput  = document.getElementById('manual-gls-token');
+const manualGLSBtn    = document.getElementById('manual-gls-send-btn');
+const manualGLSStatus = document.getElementById('manual-gls-status');
+
+manualGLSBtn.addEventListener('click', () => {
+  const token = (manualGLSInput.value || '').trim();
+  if (!token) {
+    manualGLSStatus.textContent = '\u26a0\ufe0f Paste a WMT-Token first.';
+    manualGLSStatus.style.color = '#995213';
+    return;
+  }
+
+  manualGLSBtn.disabled    = true;
+  manualGLSBtn.textContent = 'Sending\u2026';
+  manualGLSStatus.textContent = '';
+
+  // The extension endpoint accepts the same fields as the auto-capture path.
+  // user_id / bu_id / security_id will be blank from a manual paste — that's fine.
+  fetch('http://localhost:8001/api/update-gls-token', {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      token,
+      user_id:     '',
+      bu_id:       '',
+      security_id: '',
+      jsessionid:  '',
+      synced_at:   new Date().toISOString(),
+    }),
+  })
+  .then(r => r.json())
+  .then(() => {
+    // Also persist to extension storage so SW re-syncs survive restarts
+    chrome.storage.local.set({ _gls_token_raw: token });
+    manualGLSStatus.textContent = '\u2705 GLS Token sent!';
+    manualGLSStatus.style.color = '#2a8703';
+    manualGLSInput.value = '';
+    refreshGLSStatus();
+  })
+  .catch(() => {
+    manualGLSStatus.textContent = '\u274c Dashboard unreachable \u2014 is the server running?';
+    manualGLSStatus.style.color = '#ea1100';
+  })
+  .finally(() => {
+    manualGLSBtn.disabled    = false;
+    manualGLSBtn.textContent = '\uD83D\uDCE4 Send GLS Token to Dashboard';
+  });
+});
+
 // ── Boot: refresh on open, then every 5 s while popup is open ────────────────
 refreshStatus();
 setInterval(refreshStatus, 5_000);

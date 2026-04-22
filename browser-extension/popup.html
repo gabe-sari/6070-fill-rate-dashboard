@@ -172,6 +172,23 @@
     </div>
   </div>
 
+  <!-- GLS Manual paste fallback -->
+  <div class="card">
+    <div class="label" style="margin-bottom:6px">&#x1F511; Manual GLS Paste (fallback)</div>
+    <div style="font-size:10px;color:#aaa;margin-bottom:5px;line-height:1.4">
+      In GLS: F12 &rarr; Network tab &rarr; any request &rarr; Headers &rarr; copy <code>WMT-Token</code> value.
+    </div>
+    <textarea id="manual-gls-token" rows="3"
+      placeholder="Paste WMT-Token value here"
+      style="width:100%;font-family:'Courier New',monospace;font-size:10px;
+             border:1px solid #e0e0e0;border-radius:4px;padding:5px;
+             resize:vertical;background:#fafafa;"></textarea>
+    <button class="btn" id="manual-gls-send-btn" style="margin-top:6px;background:#0053e2;">
+      &#x1F4E4; Send GLS Token to Dashboard
+    </button>
+    <div id="manual-gls-status" style="font-size:11px;margin-top:4px;color:#888;"></div>
+  </div>
+
   <!-- Test ping button -->
   <button class="btn" id="ping-btn">&#x1F4E1; Ping Dashboard</button>
 
