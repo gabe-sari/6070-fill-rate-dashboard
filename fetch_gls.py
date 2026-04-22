@@ -205,8 +205,10 @@ def normalize_move(move: dict, *, _debug_logged: list | None = None) -> dict:
     """
     if _debug_logged is not None and not _debug_logged:
         _debug_logged.append(True)
-        logger.info("[GLS normalize] raw keys: %s", sorted(move.keys()))
-        logger.info("[GLS normalize] raw values: %s", move)
+        import json, pathlib, tempfile
+        _dump = pathlib.Path(tempfile.gettempdir()) / "gls_raw_move.json"
+        _dump.write_text(json.dumps(move, default=str, indent=2))
+        logger.info("[GLS normalize] raw move dumped to %s", _dump)
 
     # ── Helpers ──────────────────────────────────────────────────────────────
     def g(*keys: str, default: Any = None) -> Any:
@@ -224,6 +226,33 @@ def normalize_move(move: dict, *, _debug_logged: list | None = None) -> dict:
             return None
         uid = obj.get("userID") or obj.get("userId") or obj.get("userName")
         return str(uid).strip() if uid else None
+
+    def loc_str_from(*fields: str) -> str | None:
+        """Extract a location string from GLS fields that may be str or dict.
+
+        GLS returns location objects like {whLocNbr: 'L7865', ...} in some
+        fields and plain strings in others. We handle both.
+        """
+        for field in fields:
+            v = move.get(field)
+            if v is None or v == "":
+                continue
+            if isinstance(v, str):
+                return v
+            if isinstance(v, (int, float)):
+                return str(v)
+            if isinstance(v, dict):
+                # Try common WMS location key names in priority order
+                for key in ("whLocNbr", "locationId", "locNbr", "modNbr",
+                             "moduleNumber", "name", "id", "location"):
+                    val = v.get(key)
+                    if val is not None and val != "":
+                        return str(val)
+                # Last resort: first non-empty string value in the dict
+                for val in v.values():
+                    if isinstance(val, str) and val.strip():
+                        return val.strip()
+        return None
 
     def epoch_ms_to_str(v: Any) -> str | None:
         """Convert epoch milliseconds int → 'YYYY-MM-DD HH:MM' UTC."""
@@ -263,8 +292,8 @@ def normalize_move(move: dict, *, _debug_logged: list | None = None) -> dict:
         "user_id":       user_id_from("assignedTo") or user_id_from("assignedBy"),
         "move_type":     g("typeDescription", "moveType", "moveTypeCode", "type"),
         "status":        infer_status(),
-        "from_location": g("fromWhLoc", "fromLocation", "fromLoc", "fromModule"),
-        "to_location":   g("toWhLoc", "toLocation", "toLoc", "destLocation"),
+        "from_location": loc_str_from("fromWhLoc", "fromLocation", "fromLoc", "fromModule"),
+        "to_location":   loc_str_from("toWhLoc",   "toLocation",  "toLoc",  "destLocation"),
         "whse_area":     g("whseArea", "warehouseArea", "area"),
         "sub_center":    g("subCenter", "subcenter", "subCenterId"),
         "batch_number":  g("batchNumber", "batch", "batchId"),
