@@ -116,6 +116,8 @@ def _batch_search(
             "GLS session rejected (HTTP 403). "
             "Paste a fresh JSESSIONID from the GLS Cookies tab."
         )
+    if resp.status_code == 204:
+        return []   # 204 No Content = valid "no moves found" response from GLS
     if resp.status_code not in (200, 201):
         raise ConnectionError(
             f"GLS API returned HTTP {resp.status_code}: {resp.text[:300]}"
