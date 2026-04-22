@@ -197,30 +197,39 @@ def fetch_move_history(
 
 # ── Normalizer ───────────────────────────────────────────────────────────────
 
-def normalize_move(move: dict) -> dict:
+def normalize_move(move: dict, *, _debug_logged: list | None = None) -> dict:
     """Flatten a raw GLS move object into a display-friendly dict.
 
     Tries multiple key variants in priority order to handle API quirks.
+    Pass _debug_logged=[] on the first call to log available keys once.
     """
+    if _debug_logged is not None and not _debug_logged:
+        _debug_logged.append(True)
+        logger.info("[GLS normalize] raw keys on first move: %s", sorted(move.keys()))
+        logger.info("[GLS normalize] raw values: %s", {k: move[k] for k in sorted(move.keys())})
+
     def g(*keys: str, default: Any = None) -> Any:
+        """Return first non-None, non-empty-string value matching any key."""
         for k in keys:
             v = move.get(k)
-            if v is not None:
+            if v is not None and v != "":
                 return v
         return default
 
     return {
-        "move_id":       g("moveId", "id"),
-        "creation_date": g("creationDate", "createDate", "createdDate"),
-        "container_id":  g("containerTag", "containerId", "containerTagId"),
-        "priority":      g("priority"),
-        "user_id":       g("userId", "assignedUserId", "operatorId"),
-        "move_type":     g("typeDescription", "moveType", "moveTypeCode"),
-        "status":        g("status", "statusDescription", "moveStatus"),
-        "from_location": g("fromLocation", "fromLoc", "fromModule"),
-        "to_location":   g("toLocation", "toLoc", "toWhLoc"),
-        "whse_area":     g("whseArea", "warehouseArea"),
-        "sub_center":    g("subCenter", "subcenter"),
-        "batch_number":  g("batchNumber", "batch"),
-        "reporting_loc": g("reportingLocation"),
+        "move_id":       g("moveId", "id", "moveID"),
+        "creation_date": g("creationDate", "createDate", "createdDate", "createTs"),
+        "container_id":  g("containerTag", "containerId", "containerTagId", "containerID"),
+        "priority":      g("priority", "movePriority"),
+        "user_id":       g("userId", "assignedUserId", "operatorId",
+                           "assignedTo", "user", "executedByUserId",
+                           "createdByUserId", "userAssignedId"),
+        "move_type":     g("typeDescription", "moveType", "moveTypeCode", "type"),
+        "status":        g("status", "statusDescription", "moveStatus", "moveStatusCode"),
+        "from_location": g("fromLocation", "fromLoc", "fromModule", "sourceLocation"),
+        "to_location":   g("toLocation", "toLoc", "toWhLoc", "destLocation"),
+        "whse_area":     g("whseArea", "warehouseArea", "area"),
+        "sub_center":    g("subCenter", "subcenter", "subCenterId"),
+        "batch_number":  g("batchNumber", "batch", "batchId"),
+        "reporting_loc": g("reportingLocation", "reportingLoc"),
     }

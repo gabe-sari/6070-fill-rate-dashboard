@@ -650,7 +650,11 @@ async def lookup_gls(req: GLSLookupRequest):
             req.end_date,
             req.dc_number,
         )
-        moves = [normalize_move(m) for m in raw_moves]
+        _debug_log: list = []
+        moves = [
+            normalize_move(m, _debug_logged=(_debug_log if i == 0 else None))
+            for i, m in enumerate(raw_moves)
+        ]
         logger.info(
             "GLS lookup: %d container IDs → %d moves  (%s→%s)",
             len(req.container_ids), len(moves), req.start_date, req.end_date,
