@@ -15,7 +15,7 @@ const DASHBOARD_TOKEN_URL  = 'http://localhost:8001/api/update-token';
 const DASHBOARD_AIS_URL    = 'http://localhost:8001/api/update-looker-session';
 const DASHBOARD_GLS_URL    = 'http://localhost:8001/api/update-gls-token';  // extension-format endpoint
 const LOOKER_ORIGIN        = 'https://lookersc.walmart.com';
-const GLS_ORIGIN           = 'http://nimservices.s06070.us.wal-mart.com';
+const GLS_ORIGIN           = 'http://nimservices.s06070.us.wal-mart.com:7099';
 const LOOKER_COOKIE_NAME   = 'rack.session';
 const DEBOUNCE_MS          = 5_000;
 const AIS_DEBOUNCE_MS      = 30_000;  // cookie changes less often than the token
@@ -195,15 +195,27 @@ function pushAISSession(session, xsrf) {
 // 4. GLS: read JSESSIONID cookie then push everything together
 // ───────────────────────────────────────────────────────────────
 
-/** Read the JSESSIONID cookie from the GLS origin (requires host_permissions). */
+/** Read the JSESSIONID cookie from the GLS origin (requires host_permissions).
+ *
+ * Tries the bare origin first (RFC 6265 cookies are port-agnostic), then
+ * the explicit :7099 URL as a fallback for Chrome builds that partition
+ * cookie access by port.
+ */
 async function readGLSJsessionId() {
-  try {
-    const cookie = await chrome.cookies.get({ url: GLS_ORIGIN, name: 'JSESSIONID' });
-    return cookie?.value || '';
-  } catch (err) {
-    console.warn('[RDC GLS Sync] cookies.get(JSESSIONID) failed:', err.message);
-    return '';
+  const urls = [
+    GLS_ORIGIN,
+    GLS_ORIGIN + ':7099',
+  ];
+  for (const url of urls) {
+    try {
+      const cookie = await chrome.cookies.get({ url, name: 'JSESSIONID' });
+      if (cookie && cookie.value) return cookie.value;
+    } catch (err) {
+      console.warn('[RDC GLS Sync] cookies.get(JSESSIONID) failed for', url, ':', err.message);
+    }
   }
+  console.warn('[RDC GLS Sync] JSESSIONID not found in any URL variant — proceeding without it.');
+  return '';
 }
 
 async function pushGLSToken(token, userId, buId, securityId, synced_at) {
