@@ -44,6 +44,8 @@ chrome.storage.local.get(
       lastGLSBuId   = items._gls_bu_id_raw   || '';
       lastGLSSecId  = items._gls_sec_id_raw  || '';
       console.log('[RDC GLS Sync] Restored token from storage on SW startup. User:', lastGLSUserId);
+      // Auto-push to dashboard so a server restart self-heals without user action.
+      pushGLSToken(lastGLSToken, lastGLSUserId, lastGLSBuId, lastGLSSecId, new Date().toISOString());
     }
   }
 );
@@ -202,9 +204,11 @@ function pushAISSession(session, xsrf) {
  * cookie access by port.
  */
 async function readGLSJsessionId() {
+  // GLS_ORIGIN already includes :7099 — do NOT append ':7099' again or the
+  // URL becomes malformed ('...7099:7099') and chrome.cookies.get() silently
+  // returns null for every lookup.
   const urls = [
     GLS_ORIGIN,
-    GLS_ORIGIN + ':7099',
   ];
   for (const url of urls) {
     try {

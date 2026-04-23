@@ -213,7 +213,7 @@
                         just visit <a href="https://gdp.walmart.com/supply-chain-ais" target="_blank" class="underline text-wblue-100">supply-chain-ais</a>
                         and click <strong>Sync Trailer Cookie Now</strong> in the extension popup.
                     </p>
-                    <details class="mb-0">
+                    <details class="mb-0" id="gls-details" open>
                         <summary class="text-xs text-wblue-100 cursor-pointer font-semibold">No extension? Manual paste &rsaquo;</summary>
                         <div class="mt-2">
                             <ol class="text-xs text-wgray-160 mb-2 space-y-1 list-decimal list-inside leading-5">
@@ -569,6 +569,9 @@
             } else {
                 el.className = 'text-xs font-semibold px-2 py-1 rounded-full inline-block mb-3 bg-wspark-10 text-wspark-140';
                 el.textContent = 'No credentials \u2014 paste below';
+                // Auto-expand the form so the user sees it immediately
+                const details = document.getElementById('gls-details');
+                if (details) details.open = true;
             }
         } catch (_) {
             if (el) el.textContent = 'Unavailable';
