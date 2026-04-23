@@ -25,24 +25,26 @@ let lastToken     = null;
 let lastSyncedAt  = null;
 let lastAISSess   = null;
 let lastAISSyncAt = null;
-let lastGLSToken  = null;
-let lastGLSSyncAt = null;
-let lastGLSUserId = null;
-let lastGLSBuId   = null;
-let lastGLSSecId  = null;
+let lastGLSToken      = null;
+let lastGLSSyncAt     = null;
+let lastGLSUserId     = null;
+let lastGLSBuId       = null;
+let lastGLSSecId      = null;
+let lastGLSJsessionId = null;  // captured from Set-Cookie via webRequest
 
 // ── Restore GLS state from storage on service-worker startup ─────────────────
 // MV3 service workers are killed and restarted regularly. Without this,
 // lastGLSToken is always null after a restart, so the popup "Sync Now" button
 // silently fails even though we captured a valid token earlier.
 chrome.storage.local.get(
-  ['_gls_token_raw', '_gls_user_id_raw', '_gls_bu_id_raw', '_gls_sec_id_raw'],
+  ['_gls_token_raw', '_gls_user_id_raw', '_gls_bu_id_raw', '_gls_sec_id_raw', '_gls_jsessionid_raw'],
   (items) => {
     if (items._gls_token_raw) {
-      lastGLSToken  = items._gls_token_raw;
-      lastGLSUserId = items._gls_user_id_raw || '';
-      lastGLSBuId   = items._gls_bu_id_raw   || '';
-      lastGLSSecId  = items._gls_sec_id_raw  || '';
+      lastGLSToken      = items._gls_token_raw;
+      lastGLSUserId     = items._gls_user_id_raw    || '';
+      lastGLSBuId       = items._gls_bu_id_raw      || '';
+      lastGLSSecId      = items._gls_sec_id_raw     || '';
+      lastGLSJsessionId = items._gls_jsessionid_raw || '';
       console.log('[RDC GLS Sync] Restored token from storage on SW startup. User:', lastGLSUserId);
       // Auto-push to dashboard so a server restart self-heals without user action.
       pushGLSToken(lastGLSToken, lastGLSUserId, lastGLSBuId, lastGLSSecId, new Date().toISOString());
@@ -197,6 +199,37 @@ function pushAISSession(session, xsrf) {
 // 4. GLS: read JSESSIONID cookie then push everything together
 // ───────────────────────────────────────────────────────────────
 
+// ── Capture JSESSIONID from Set-Cookie response header (webRequest) ──────────
+// The cookie API misses path-restricted cookies (Path=/app-svc/us/06070).
+// webRequest.onHeadersReceived sees every raw Set-Cookie line before the
+// browser stores it, so we can reliably extract the value here.
+chrome.webRequest.onHeadersReceived.addListener(
+  (details) => {
+    for (const header of (details.responseHeaders || [])) {
+      if (header.name.toLowerCase() !== 'set-cookie') continue;
+      const match = header.value.match(/JSESSIONID=([^;]+)/);
+      if (!match) continue;
+      const jsid = match[1];
+      if (jsid === lastGLSJsessionId) return;  // no change
+      lastGLSJsessionId = jsid;
+      chrome.storage.local.set({ _gls_jsessionid_raw: jsid });
+      console.log('[RDC GLS Sync] JSESSIONID captured from Set-Cookie:', jsid.substring(0, 8) + '...');
+      // If we already have a WMT-Token, push a fresh sync immediately
+      if (lastGLSToken) {
+        pushGLSToken(lastGLSToken, lastGLSUserId, lastGLSBuId, lastGLSSecId, new Date().toISOString());
+      }
+    }
+  },
+  {
+    urls: [
+      'http://nimservices.s06070.us.wal-mart.com:7099/*',
+      'http://nimservices.s06040.us.wal-mart.com:7099/*',
+    ],
+    types: ['xmlhttprequest', 'fetch'],
+  },
+  ['responseHeaders', 'extraHeaders']
+);
+
 /** Read the JSESSIONID cookie from the GLS domain.
  *
  * Uses getAll({ domain }) instead of get({ url }) so we find the cookie
@@ -242,8 +275,8 @@ async function readGLSJsessionId() {
 async function pushGLSToken(token, userId, buId, securityId, synced_at) {
   synced_at = synced_at || new Date().toISOString();
 
-  // Grab JSESSIONID from the GLS cookie store — HttpOnly so page JS can't see it.
-  const jsessionid = await readGLSJsessionId();
+  // Prefer the webRequest-captured value (most reliable); fall back to cookie API.
+  const jsessionid = lastGLSJsessionId || await readGLSJsessionId();
 
   if (!jsessionid) {
     console.warn('[RDC GLS Sync] JSESSIONID not found — user may need to open GLS first.');
