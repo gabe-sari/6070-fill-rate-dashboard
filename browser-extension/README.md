@@ -37,6 +37,13 @@ gdp.walmart.com (any tab)          gdp.walmart.com/supply-chain-ais
 
 ## Installation (one-time, 2 minutes)
 
+### Edge (recommended at Walmart)
+1. Go to `edge://extensions`
+2. Toggle **Developer mode** ON (left sidebar)
+3. Click **Load unpacked**
+4. Select this `browser-extension/` folder
+5. You'll see **RDC Fill Rate — Token Sync** with the blue paw icon
+
 ### Chrome
 1. Go to `chrome://extensions`
 2. Toggle **Developer mode** ON (top-right)
@@ -44,11 +51,7 @@ gdp.walmart.com (any tab)          gdp.walmart.com/supply-chain-ais
 4. Select this `browser-extension/` folder
 5. You'll see **RDC Fill Rate — Token Sync** with the blue paw icon
 
-### Edge
-1. Go to `edge://extensions`
-2. Toggle **Developer mode** ON (left sidebar)
-3. Click **Load unpacked**
-4. Select this `browser-extension/` folder
+> **Reloading after updates:** Edge → `edge://extensions` → ↺ Reload. Chrome → `chrome://extensions` → ↺ Reload.
 
 ---
 
