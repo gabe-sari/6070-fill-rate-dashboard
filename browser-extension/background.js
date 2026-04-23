@@ -197,28 +197,45 @@ function pushAISSession(session, xsrf) {
 // 4. GLS: read JSESSIONID cookie then push everything together
 // ───────────────────────────────────────────────────────────────
 
-/** Read the JSESSIONID cookie from the GLS origin (requires host_permissions).
+/** Read the JSESSIONID cookie from the GLS domain.
  *
- * Tries the bare origin first (RFC 6265 cookies are port-agnostic), then
- * the explicit :7099 URL as a fallback for Chrome builds that partition
- * cookie access by port.
+ * Uses getAll({ domain }) instead of get({ url }) so we find the cookie
+ * regardless of which path, port, or scheme it was set on. get() does an
+ * exact URL lookup and silently returns null if the cookie was issued on a
+ * different port or path — getAll() searches the whole domain cookie jar.
  */
 async function readGLSJsessionId() {
-  // GLS_ORIGIN already includes :7099 — do NOT append ':7099' again or the
-  // URL becomes malformed ('...7099:7099') and chrome.cookies.get() silently
-  // returns null for every lookup.
-  const urls = [
-    GLS_ORIGIN,
-  ];
-  for (const url of urls) {
-    try {
-      const cookie = await chrome.cookies.get({ url, name: 'JSESSIONID' });
-      if (cookie && cookie.value) return cookie.value;
-    } catch (err) {
-      console.warn('[RDC GLS Sync] cookies.get(JSESSIONID) failed for', url, ':', err.message);
+  const GLS_DOMAIN = 'nimservices.s06070.us.wal-mart.com';
+
+  // Primary: domain-wide search — catches any path/port the cookie was set on
+  try {
+    const cookies = await chrome.cookies.getAll({ domain: GLS_DOMAIN, name: 'JSESSIONID' });
+    if (cookies && cookies.length > 0) {
+      console.log('[RDC GLS Sync] JSESSIONID found via getAll() on', GLS_DOMAIN);
+      return cookies[0].value;
     }
+  } catch (err) {
+    console.warn('[RDC GLS Sync] cookies.getAll(JSESSIONID) failed:', err.message);
   }
-  console.warn('[RDC GLS Sync] JSESSIONID not found in any URL variant — proceeding without it.');
+
+  // Fallback: explicit URL lookup (original approach)
+  try {
+    const cookie = await chrome.cookies.get({ url: GLS_ORIGIN, name: 'JSESSIONID' });
+    if (cookie && cookie.value) {
+      console.log('[RDC GLS Sync] JSESSIONID found via get() at', GLS_ORIGIN);
+      return cookie.value;
+    }
+  } catch (err) {
+    console.warn('[RDC GLS Sync] cookies.get(JSESSIONID) failed for', GLS_ORIGIN, ':', err.message);
+  }
+
+  // Last resort: log ALL cookies on the domain so we can see what's actually there
+  try {
+    const all = await chrome.cookies.getAll({ domain: GLS_DOMAIN });
+    console.warn('[RDC GLS Sync] JSESSIONID not found. All GLS cookies:',
+      all.map(c => c.name).join(', ') || '(none)');
+  } catch (_) {}
+
   return '';
 }
 
