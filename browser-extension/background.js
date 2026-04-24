@@ -98,6 +98,10 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 // 1. SSOTOKEN — receive from content script, push to dashboard
 // ─────────────────────────────────────────────────────────────────────────────
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  // Content scripts ping every 20 s to keep the SW alive so webRequest
+  // listeners stay registered (MV3 SW dies after ~30 s of inactivity).
+  if (msg.type === 'KEEPALIVE') return; // no-op; receiving the message is enough
+
   // GDP SSOTOKEN
   if (msg.type === 'SSOTOKEN_FOUND' && msg.token) {
     const token = msg.token.trim();

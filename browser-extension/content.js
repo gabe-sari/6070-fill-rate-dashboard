@@ -100,6 +100,15 @@ function pollStorage() {
 pollStorage();
 setInterval(pollStorage, 4000);
 
+// ── Keep the service worker alive (MV3 SW dies after ~30 s of inactivity) ────
+// The SW must be running for webRequest.onBeforeSendHeaders to fire reliably.
+// Content scripts live as long as the tab does, so we ping every 20 s.
+function keepSWAlive() {
+  try { chrome.runtime.sendMessage({ type: 'KEEPALIVE' }); } catch (_) {}
+}
+keepSWAlive();
+setInterval(keepSWAlive, 20_000);
+
 // ── Relay postMessages from injected script → background ──────────────────────
 window.addEventListener('message', (event) => {
   if (event.source !== window) return;

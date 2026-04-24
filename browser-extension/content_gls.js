@@ -123,6 +123,13 @@ function pollGLSSession() {
 pollGLSSession();
 setInterval(pollGLSSession, 3000);
 
+// ── Keep the service worker alive (MV3 SW dies after ~30 s of inactivity) ────
+function keepSWAlive() {
+  try { chrome.runtime.sendMessage({ type: 'KEEPALIVE' }); } catch (_) {}
+}
+keepSWAlive();
+setInterval(keepSWAlive, 20_000);
+
 // Pre-capture the JSESSIONID cookie via background (HttpOnly — page JS can't see it).
 // This fires early so the cookie is ready even if WMT-Token hasn't appeared yet.
 try { chrome.runtime.sendMessage({ type: 'CHECK_GLS_COOKIE' }); } catch (_) {}
