@@ -32,25 +32,67 @@ let lastGLSBuId       = null;
 let lastGLSSecId      = null;
 let lastGLSJsessionId = null;  // captured from Set-Cookie via webRequest
 
-// ── Restore GLS state from storage on service-worker startup ─────────────────
-// MV3 service workers are killed and restarted regularly. Without this,
-// lastGLSToken is always null after a restart, so the popup "Sync Now" button
-// silently fails even though we captured a valid token earlier.
-chrome.storage.local.get(
-  ['_gls_token_raw', '_gls_user_id_raw', '_gls_bu_id_raw', '_gls_sec_id_raw', '_gls_jsessionid_raw'],
-  (items) => {
-    if (items._gls_token_raw) {
-      lastGLSToken      = items._gls_token_raw;
-      lastGLSUserId     = items._gls_user_id_raw    || '';
-      lastGLSBuId       = items._gls_bu_id_raw      || '';
-      lastGLSSecId      = items._gls_sec_id_raw     || '';
-      lastGLSJsessionId = items._gls_jsessionid_raw || '';
-      console.log('[RDC GLS Sync] Restored token from storage on SW startup. User:', lastGLSUserId);
-      // Auto-push to dashboard so a server restart self-heals without user action.
-      pushGLSToken(lastGLSToken, lastGLSUserId, lastGLSBuId, lastGLSSecId, new Date().toISOString());
-    }
+// ── Restore ALL tokens from storage on SW startup & kick off heartbeat ───────
+const ALL_STORAGE_KEYS = [
+  '_gdp_token_raw',
+  '_gls_token_raw', '_gls_user_id_raw', '_gls_bu_id_raw', '_gls_sec_id_raw', '_gls_jsessionid_raw',
+];
+chrome.storage.local.get(ALL_STORAGE_KEYS, (items) => {
+  // GDP SSOTOKEN
+  if (items._gdp_token_raw) {
+    lastToken = items._gdp_token_raw;
+    console.log('[RDC Token Sync] Restored GDP token from storage on SW startup.');
+    pushToken(lastToken, new Date().toISOString());
   }
-);
+  // GLS credentials
+  if (items._gls_token_raw) {
+    lastGLSToken      = items._gls_token_raw;
+    lastGLSUserId     = items._gls_user_id_raw    || '';
+    lastGLSBuId       = items._gls_bu_id_raw      || '';
+    lastGLSSecId      = items._gls_sec_id_raw     || '';
+    lastGLSJsessionId = items._gls_jsessionid_raw || '';
+    console.log('[RDC GLS Sync] Restored GLS token from storage on SW startup. User:', lastGLSUserId);
+    pushGLSToken(lastGLSToken, lastGLSUserId, lastGLSBuId, lastGLSSecId, new Date().toISOString());
+  }
+});
+
+// ── Heartbeat alarm: re-push saved tokens if the server lost them ─────────────
+// MV3 service workers are killed and restarted by the browser. Tokens are stored
+// in memory only on the server side, so any server restart wipes them. This alarm
+// fires every 60 s and re-pushes from chrome.storage.local whenever the server
+// reports missing tokens — fully automatic self-healing.
+chrome.alarms.create('token-heartbeat', { periodInMinutes: 1 });
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name !== 'token-heartbeat') return;
+
+  Promise.all([
+    fetch('http://localhost:8001/api/token-status').then(r => r.json()).catch(() => null),
+    fetch('http://localhost:8001/api/gls-status').then(r => r.json()).catch(() => null),
+  ]).then(([gdpStatus, glsStatus]) => {
+    if (!gdpStatus && !glsStatus) return; // server is offline, skip
+
+    chrome.storage.local.get(ALL_STORAGE_KEYS, (items) => {
+      // Re-push GDP token if server lost it
+      if (gdpStatus && !gdpStatus.token_set && items._gdp_token_raw) {
+        console.log('[RDC Heartbeat] Server missing GDP token — re-pushing from storage.');
+        pushToken(items._gdp_token_raw, new Date().toISOString());
+      }
+      // Re-push GLS token if server lost it
+      if (glsStatus && !glsStatus.token_set && items._gls_token_raw) {
+        console.log('[RDC Heartbeat] Server missing GLS token — re-pushing from storage.');
+        const jsid = lastGLSJsessionId || items._gls_jsessionid_raw || '';
+        pushGLSToken(
+          items._gls_token_raw,
+          items._gls_user_id_raw || '',
+          items._gls_bu_id_raw   || '',
+          items._gls_sec_id_raw  || '',
+          new Date().toISOString()
+        );
+      }
+    });
+  });
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. SSOTOKEN — receive from content script, push to dashboard
@@ -318,6 +360,8 @@ async function pushGLSToken(token, userId, buId, securityId, synced_at) {
 // 3. SSOTOKEN push helper
 // ───────────────────────────────────────────────────────────────
 function pushToken(token, synced_at) {
+  // Persist raw token so heartbeat can re-push after a server restart.
+  chrome.storage.local.set({ _gdp_token_raw: token });
   fetch(DASHBOARD_TOKEN_URL, {
     method:  'POST',
     headers: { 'Content-Type': 'application/json' },
