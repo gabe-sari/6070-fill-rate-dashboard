@@ -272,6 +272,35 @@ chrome.webRequest.onHeadersReceived.addListener(
   ['responseHeaders', 'extraHeaders']
 );
 
+// ── Capture GDP SSOTOKEN from outgoing request headers (webRequest) ──────────
+// This bypasses content scripts entirely — no message-passing, no CSP issues,
+// no orphaned-script problems after extension reload. The SW sees every
+// outgoing XHR/fetch to the GDP API and pulls ssotoken from request headers.
+chrome.webRequest.onBeforeSendHeaders.addListener(
+  (details) => {
+    for (const header of (details.requestHeaders || [])) {
+      if (header.name.toLowerCase() !== 'ssotoken') continue;
+      const token = header.value;
+      if (!token || token === lastToken) return;
+      const now = Date.now();
+      if (lastSyncedAt && (now - lastSyncedAt) < DEBOUNCE_MS) return;
+      lastToken    = token;
+      lastSyncedAt = now;
+      console.log('[RDC Token Sync] SSOTOKEN captured via webRequest.');
+      pushToken(token, new Date().toISOString());
+      return;
+    }
+  },
+  {
+    urls: [
+      'https://api.obsl.walmart.com/*',
+      'https://gdp.walmart.com/*',
+    ],
+    types: ['xmlhttprequest', 'fetch'],
+  },
+  ['requestHeaders', 'extraHeaders']
+);
+
 /** Read the JSESSIONID cookie from the GLS domain.
  *
  * Uses getAll({ domain }) instead of get({ url }) so we find the cookie
