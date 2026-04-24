@@ -273,17 +273,18 @@ chrome.webRequest.onHeadersReceived.addListener(
 );
 
 // ── Capture GDP SSOTOKEN from outgoing request headers (webRequest) ──────────
-// This bypasses content scripts entirely — no message-passing, no CSP issues,
-// no orphaned-script problems after extension reload. The SW sees every
-// outgoing XHR/fetch to the GDP API and pulls ssotoken from request headers.
+// extraHeaders is NOT needed for custom headers like ssotoken — only for
+// restricted headers (Cookie, Authorization). Including it unnecessarily
+// can silently break listener registration in some Edge builds.
+console.log('[RDC Token Sync] Registering onBeforeSendHeaders listener...');
 chrome.webRequest.onBeforeSendHeaders.addListener(
   (details) => {
     for (const header of (details.requestHeaders || [])) {
       if (header.name.toLowerCase() !== 'ssotoken') continue;
       const token = header.value;
-      if (!token || token === lastToken) return;
+      if (!token) return;
       const now = Date.now();
-      if (lastSyncedAt && (now - lastSyncedAt) < DEBOUNCE_MS) return;
+      if (token === lastToken && lastSyncedAt && (now - lastSyncedAt) < DEBOUNCE_MS) return;
       lastToken    = token;
       lastSyncedAt = now;
       console.log('[RDC Token Sync] SSOTOKEN captured via webRequest.');
@@ -298,7 +299,7 @@ chrome.webRequest.onBeforeSendHeaders.addListener(
     ],
     types: ['xmlhttprequest', 'fetch'],
   },
-  ['requestHeaders', 'extraHeaders']
+  ['requestHeaders']  // no extraHeaders — not needed for ssotoken
 );
 
 /** Read the JSESSIONID cookie from the GLS domain.

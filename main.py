@@ -227,14 +227,22 @@ async def fetch_from_gdp(
     miss_sub_reason: Optional[str] = Form(None),
     ssotoken: Optional[str] = Form(None),   # user can paste fresh token directly
 ):
+    global _live_token, _live_token_synced_at
     """Fetch data from GDP GraphQL API and render dashboard."""
     if not GDP_FETCH_AVAILABLE:
         return HTMLResponse(
             content='<div class="bg-yellow-50 border border-yellow-300 rounded-lg p-4 text-yellow-800">GDP direct fetch is not configured. Please upload a CSV file instead.</div>',
             status_code=200
         )
-    # Prefer the token the user pasted; fall back to env var
-    token = (ssotoken or "").strip() or _get_gdp_token()
+    # Prefer the token the user pasted; fall back to env var.
+    # If a fresh token was pasted, persist it as _live_token so subsequent
+    # auto-fetches and the extension status both reflect the new value.
+    pasted = (ssotoken or "").strip()
+    token  = pasted or _get_gdp_token()
+    if pasted:
+        _live_token           = pasted
+        _live_token_synced_at = datetime.now().isoformat()
+        logger.info(f"GDP token updated via form paste  preview={pasted[:20]}...")
     if not token:
         return HTMLResponse(
             content=(
@@ -680,11 +688,11 @@ async def lookup_gls(req: GLSLookupRequest):
             status_code=400,
             detail="No GLS WMT-Token saved. Paste your credentials in the GLS panel.",
         )
+    # JSESSIONID is sent as a cookie alongside the WMT-* auth headers, but the
+    # GLS API is token-primary. Proceed without it and let GLS return 401/403
+    # if it truly requires a live session cookie — cleaner than hard-blocking here.
     if not _gls_jsessionid:
-        raise HTTPException(
-            status_code=400,
-            detail="No GLS JSESSIONID saved. Paste your credentials in the GLS panel.",
-        )
+        logger.warning("GLS lookup: JSESSIONID not set; attempting with WMT-Token only.")
     try:
         raw_moves = await asyncio.to_thread(
             fetch_move_history,
