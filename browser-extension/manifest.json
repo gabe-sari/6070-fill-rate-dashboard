@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RDC Fill Rate - Token Sync",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "description": "Auto-syncs GDP SSOTOKEN, AIS Looker session, and GLS WMT-Token + JSESSIONID to the RDC Fill Rate Dashboard.",
 
   "permissions": [
@@ -24,6 +24,15 @@
   ],
 
   "content_scripts": [
+    {
+      "matches": [
+        "https://gdp.walmart.com/*",
+        "https://api.obsl.walmart.com/*"
+      ],
+      "js": ["content_main.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
     {
       "matches": [
         "https://gdp.walmart.com/*",

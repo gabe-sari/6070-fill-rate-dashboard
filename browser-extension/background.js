@@ -57,11 +57,16 @@ chrome.storage.local.get(ALL_STORAGE_KEYS, (items) => {
 });
 
 // ── Heartbeat alarm: re-push saved tokens if the server lost them ─────────────
-// MV3 service workers are killed and restarted by the browser. Tokens are stored
-// in memory only on the server side, so any server restart wipes them. This alarm
-// fires every 60 s and re-pushes from chrome.storage.local whenever the server
-// reports missing tokens — fully automatic self-healing.
-chrome.alarms.create('token-heartbeat', { periodInMinutes: 1 });
+// IMPORTANT: chrome.alarms.create() must NOT run at bare module scope —
+// Edge MV3 will fail SW registration (status 2) if it does. Register
+// it inside onInstalled + onStartup so it only runs once per session.
+function ensureHeartbeatAlarm() {
+  chrome.alarms.get('token-heartbeat', (existing) => {
+    if (!existing) chrome.alarms.create('token-heartbeat', { periodInMinutes: 1 });
+  });
+}
+chrome.runtime.onInstalled.addListener(ensureHeartbeatAlarm);
+chrome.runtime.onStartup.addListener(ensureHeartbeatAlarm);
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name !== 'token-heartbeat') return;
@@ -271,7 +276,7 @@ chrome.webRequest.onHeadersReceived.addListener(
       'http://nimservices.s06070.us.wal-mart.com:7099/*',
       'http://nimservices.s06040.us.wal-mart.com:7099/*',
     ],
-    types: ['xmlhttprequest', 'fetch'],
+    types: ['xmlhttprequest'],
   },
   ['responseHeaders', 'extraHeaders']
 );
@@ -301,7 +306,7 @@ chrome.webRequest.onBeforeSendHeaders.addListener(
       'https://api.obsl.walmart.com/*',
       'https://gdp.walmart.com/*',
     ],
-    types: ['xmlhttprequest', 'fetch'],
+    types: ['xmlhttprequest'],
   },
   ['requestHeaders']  // no extraHeaders — not needed for ssotoken
 );
