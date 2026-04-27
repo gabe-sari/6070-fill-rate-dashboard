@@ -42,6 +42,20 @@ try:
 except ImportError:
     GLS_FETCH_AVAILABLE = False
 
+try:
+    from fetch_gls_bq import (
+        fetch_move_history_bq,
+        discover_tables as bq_discover_tables,
+        list_table_names as bq_list_table_names,
+        is_configured as bq_is_configured,
+    )
+    GLS_BQ_AVAILABLE = True
+except ImportError:
+    GLS_BQ_AVAILABLE = False
+
+# GLS_DATASOURCE = "bigquery" → use BQ; anything else → GLS site API
+GLS_DATASOURCE = os.environ.get("GLS_DATASOURCE", "api").lower()
+
 # Load environment variables
 load_dotenv()
 
@@ -680,7 +694,38 @@ class GLSLookupRequest(BaseModel):
 
 @app.post("/api/lookup-gls")
 async def lookup_gls(req: GLSLookupRequest):
-    """Proxy a GLS moves/search request for the given container IDs."""
+    """Proxy a GLS moves/search request. Uses BigQuery when GLS_DATASOURCE=bigquery."""
+
+    # ── BigQuery path ──────────────────────────────────────────────────────────
+    if GLS_DATASOURCE == "bigquery":
+        if not GLS_BQ_AVAILABLE:
+            raise HTTPException(status_code=501, detail="fetch_gls_bq module not available.")
+        if not bq_is_configured():
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "GLS BigQuery is enabled but GLS_BQ_MOVE_TABLE is not set. "
+                    "Call GET /api/gls-bq-discover to find the right table name, "
+                    "then set GLS_BQ_MOVE_TABLE=<name> in your .env."
+                ),
+            )
+        try:
+            moves = await asyncio.to_thread(
+                fetch_move_history_bq,
+                req.container_ids,
+                req.start_date,
+                req.end_date,
+                req.dc_number,
+            )
+            logger.info(
+                "GLS BQ lookup: %d IDs → %d rows  (%s→%s)",
+                len(req.container_ids), len(moves), req.start_date, req.end_date,
+            )
+            return {"moves": moves, "count": len(moves), "source": "bigquery"}
+        except RuntimeError as exc:
+            raise HTTPException(status_code=500, detail=str(exc))
+
+    # ── GLS site API path (default) ────────────────────────────────────────────
     if not GLS_FETCH_AVAILABLE:
         raise HTTPException(status_code=501, detail="GLS client module not available.")
     if not _gls_token:
@@ -688,9 +733,6 @@ async def lookup_gls(req: GLSLookupRequest):
             status_code=400,
             detail="No GLS WMT-Token saved. Paste your credentials in the GLS panel.",
         )
-    # JSESSIONID is sent as a cookie alongside the WMT-* auth headers, but the
-    # GLS API is token-primary. Proceed without it and let GLS return 401/403
-    # if it truly requires a live session cookie — cleaner than hard-blocking here.
     if not _gls_jsessionid:
         logger.warning("GLS lookup: JSESSIONID not set; attempting with WMT-Token only.")
     try:
@@ -715,11 +757,43 @@ async def lookup_gls(req: GLSLookupRequest):
             "GLS lookup: %d container IDs → %d moves  (%s→%s)",
             len(req.container_ids), len(moves), req.start_date, req.end_date,
         )
-        return {"moves": moves, "count": len(moves)}
+        return {"moves": moves, "count": len(moves), "source": "api"}
     except PermissionError as exc:
         raise HTTPException(status_code=401, detail=str(exc))
     except (ConnectionError, ValueError) as exc:
         raise HTTPException(status_code=502, detail=str(exc))
+
+
+@app.get("/api/gls-bq-discover")
+async def gls_bq_discover(dataset: str | None = None, names_only: bool = False):
+    """Discover BigQuery tables available in the supply-chain datasets.
+
+    Query params:
+      dataset    - optional dataset filter (bytms | conf_ship | infmx)
+      names_only - if true, return only table names without schemas (fast)
+
+    Use this to find the right table name, then set GLS_BQ_MOVE_TABLE in .env.
+    """
+    if not GLS_BQ_AVAILABLE:
+        raise HTTPException(status_code=501, detail="fetch_gls_bq module not available. Install google-cloud-bigquery.")
+
+    from fetch_gls_bq import DATASET_BYTMS, DATASET_CONF_SHIP, DATASET_INFMX  # noqa: PLC0415
+    ds_map = {"bytms": DATASET_BYTMS, "conf_ship": DATASET_CONF_SHIP, "infmx": DATASET_INFMX}
+    ds_filter = ds_map.get((dataset or "").lower())
+
+    try:
+        if names_only:
+            result = await asyncio.to_thread(bq_list_table_names)
+        else:
+            result = await asyncio.to_thread(bq_discover_tables, ds_filter)
+        return {
+            "status":      "ok",
+            "datasource":  GLS_DATASOURCE,
+            "bq_configured": GLS_BQ_AVAILABLE and bq_is_configured(),
+            "tables":      result,
+        }
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=str(exc))
 
 
 @app.get("/api/filters")
