@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DC 6070 Associate Hours Validation Tool — Enhanced</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --blue-100: #0053e2;
+      --blue-110: #0046c0;
+      --blue-130: #00348e;
+      --spark-100: #ffc220;
+      --spark-140: #995213;
+      --red-100: #ea1100;
+      --red-10: #fff0ee;
+      --green-100: #2a8703;
+      --green-10: #f0fae9;
+      --gray-160: #1a1a1a;
+      --gray-100: #74767c;
+      --gray-50:  #d0d0d0;
+      --gray-10:  #f5f5f5;
+    }
+
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--gray-10); color: var(--gray-160); }
+
+    #drop-zone {
+      border: 2px dashed var(--blue-100);
+      transition: background 0.2s, border-color 0.2s;
+    }
+    #drop-zone.dragover { background: #e8effd; border-color: var(--blue-130); }
+
+    thead th { background: var(--blue-100); color: #fff; }
+    tbody tr:hover > td { background: #f0f4ff; }
+    tbody tr.detail-row > td { background: #fafbff; }
+    tbody tr.detail-row:hover > td { background: #eef2ff; }
+
+    .badge-over  { background: var(--red-10);   color: var(--red-100);   border: 1px solid var(--red-100);  }
+    .badge-under { background: var(--green-10); color: var(--green-100); border: 1px solid var(--green-100); }
+    .badge-exact { background: #fffbea;         color: var(--spark-140); border: 1px solid var(--spark-100); }
+
+    .expand-btn { cursor: pointer; user-select: none; }
+    .expand-btn:hover { color: var(--blue-100); }
+
+    .detail-table thead th { background: #374151; font-size: 0.72rem; }
+
+    .spinner {
+      width: 2rem; height: 2rem;
+      border: 3px solid var(--gray-50);
+      border-top-color: var(--blue-100);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    *:focus-visible { outline: 3px solid var(--spark-100); outline-offset: 2px; }
+
+    /* Summary card styling */
+    .stat-card {
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .stat-card:hover { transform: scale(1.05); }
+    .stat-card.active {
+      outline: 2px solid var(--gray-160);
+      outline-offset: 2px;
+      transform: scale(1.05);
+    }
+  </style>
+</head>
+
+<body class="min-h-screen">
+
+  <!-- HEADER -->
+  <header class="text-white py-4 px-6 shadow-md" style="background:var(--blue-100);">
+    <h1 class="text-3xl font-bold text-center">DC 6070 Associate Hours Validation Tool</h1>
+  </header>
+
+  <!-- MAIN -->
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+
+    <!-- UPLOAD PANEL -->
+    <div class="bg-white rounded-xl shadow-sm border p-6 space-y-5" style="border-color:var(--gray-50);">
+      <h2 class="font-semibold text-lg" style="color:var(--blue-100);">Step 1 — Upload Report</h2>
+
+      <div id="drop-zone"
+           class="rounded-xl p-8 text-center cursor-pointer"
+           role="button" tabindex="0"
+           onclick="document.getElementById('file-input').click()"
+           onkeydown="if(event.key==='Enter'||event.key===' ')document.getElementById('file-input').click()">
+        <svg class="mx-auto mb-3 w-12 h-12 opacity-40" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+        </svg>
+        <p class="font-medium text-gray-600">Drag & drop <strong>one or more files</strong> here, or <span class="underline" style="color:var(--blue-100);">click to browse</span></p>
+        <p class="text-sm text-gray-400 mt-1">Supports .csv and .xlsx · Select multiple files to merge areas together</p>
+        <input id="file-input" type="file" accept=".csv,.xlsx,.xls" multiple class="hidden"/>
+      </div>
+
+      <div id="file-pills" class="hidden flex-wrap gap-2 items-center"></div>
+      <div id="file-status" class="text-sm text-gray-500"></div>
+
+      <!-- CONTROLS -->
+      <div class="flex flex-wrap items-center gap-4">
+        <label class="font-semibold" for="scheduled-hours">Step 2 — Shift Length:</label>
+        <select id="scheduled-hours"
+                class="border rounded-lg px-4 py-2 font-medium focus:ring-2"
+                style="border-color:var(--blue-100); color:var(--gray-160);">
+          <option value="">— select —</option>
+          <option value="8">8 hours</option>
+          <option value="9">9 hours</option>
+          <option value="10">10 hours</option>
+          <option value="11">11 hours</option>
+          <option value="12">12 hours</option>
+        </select>
+
+        <label for="shift-filter" class="font-semibold">Filter by Shift:</label>
+        <select id="shift-filter" class="border rounded-lg px-4 py-2 font-medium focus:ring-2"
+                style="border-color:var(--blue-100); color:var(--gray-160);">
+          <option value="">All shifts</option>
+          <option value="1">Shift 1</option>
+          <option value="2">Shift 2</option>
+          <option value="3">Shift 3</option>
+          <option value="4">Shift 4</option>
+          <option value="5">Shift 5</option>
+          <option value="6">Shift 6</option>
+        </select>
+
+        <label class="font-semibold" for="num-days">Number of Days:</label>
+        <select id="num-days"
+                class="border rounded-lg px-4 py-2 font-medium focus:ring-2"
+                style="border-color:var(--blue-100); color:var(--gray-160);">
+          <option value="1">1 day</option>
+          <option value="2">2 days</option>
+          <option value="3">3 days</option>
+          <option value="4">4 days</option>
+          <option value="5">5 days</option>
+          <option value="6">6 days</option>
+          <option value="7">7 days</option>
+        </select>
+
+        <label for="search-input" class="font-semibold ml-auto">Search:</label>
+        <input id="search-input" type="search" placeholder="Associate name or number…"
+               class="border rounded-lg px-3 py-2 text-sm w-56 focus:ring-2"
+               style="border-color:var(--gray-100);"/>
+      </div>
+    </div>
+
+    <!-- LEGEND -->
+    <div id="legend" class="hidden flex-wrap gap-3 text-sm font-medium">
+      <span class="px-3 py-1 rounded-full badge-over">▲ Over scheduled hours</span>
+      <span class="px-3 py-1 rounded-full badge-under">▼ Under scheduled hours</span>
+      <span class="px-3 py-1 rounded-full badge-exact">= Exact match</span>
+    </div>
+
+    <!-- SUMMARY CARDS -->
+    <div id="summary-strip" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-4 text-center"></div>
+
+    <!-- LOADING -->
+    <div id="loading" class="hidden justify-center items-center gap-3 py-8">
+      <div class="spinner"></div>
+      <span class="text-gray-500">Parsing file…</span>
+    </div>
+
+    <!-- RESULTS TABLE -->
+    <div id="results" class="hidden bg-white rounded-xl shadow-sm border overflow-hidden" style="border-color:var(--gray-50);">
+      <div class="px-6 py-3 flex items-center justify-between border-b" style="border-color:var(--gray-50);">
+        <h2 class="font-semibold text-lg" style="color:var(--blue-100);">Results</h2>
+        <div class="flex items-center gap-3">
+          <span id="row-count" class="text-sm text-gray-500"></span>
+          <button id="export-btn"
+                  onclick="exportToExcel()"
+                  class="hidden items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
+                  style="background:var(--green-100);">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+            </svg>
+            Export Excel
+          </button>
+        </div>
+      </div>
+      <div id="table-wrap">
+        <table class="w-full text-sm border-collapse">
+          <thead>
+            <tr>
+              <th class="px-4 py-3 text-left font-semibold w-8"></th>
+              <th class="px-4 py-3 text-left font-semibold">Associate Name</th>
+              <th class="px-4 py-3 text-left font-semibold">Assoc #</th>
+              <th class="px-4 py-3 text-left font-semibold">Shift</th>
+              <th class="px-4 py-3 text-right font-semibold w-40">Total Hours</th>
+              <th class="px-4 py-3 text-right font-semibold w-44" id="delta-header">Δ vs Planned</th>
+            </tr>
+          </thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    // SC Code to Department mapping
+    const sccDeptMap = {
+      '002174082': 'ACL Depal',
+      '001501002': 'ACL Floor Line 1',
+      '001502002': 'ACL Floor Line 2',
+      '001503002': 'ACL Floor Line 3',
+      '002557009': 'Aerosol Replen',
+      '002557006': 'Aerosol Room OF',
+      '900084066': 'Asset Protection',
+      '004561008': 'BP Putaway',
+      '003003013': 'BreakPack Batching',
+      '003003911': 'Breakpack Pick Downtime',
+      '003003287': 'Breakpack Pick Training',
+      '003003072': 'Brpk Support',
+      '002001911': 'Caselot Downtime',
+      '002001398': 'Caselot FPA',
+      '004001008': 'Caselot Putaway',
+      '002001072': 'Caselot Support',
+      '005573010': 'Classic Voice OF',
+      '900080409': 'CSD Lead',
+      '900087064': 'Custodial',
+      '900083311': 'Cycle Counter',
+      '001002353': 'DA Docktag Unloader',
+      '001002111': 'DA Exceptions/Door Runner',
+      '001002005': 'DA Hauling',
+      '001002395': 'DA on SSTK Dock',
+      '005577010': 'DA Pick OF',
+      '004002008': 'DA Putaway',
+      '001002001': 'DA Slotting',
+      '002174009': 'Depal Replen',
+      '002174379': 'Depal Spinner 1',
+      '002174380': 'Depal Spinner 2',
+      '900080051': 'Detail Clean',
+      '005570010': 'Dock to Lane',
+      '002008053': 'Encode',
+      '001175002': 'Extendable Processing',
+      '001006002': 'FID Processing',
+      '001006398': 'FPA DA Processors',
+      '001002398': 'FPA DA Unloaders',
+      '001001399': 'FPA SSTK Haulers',
+      '001001398': 'FPA SSTK Unloaders',
+      '004001044': 'Full Pulls',
+      '900081060': 'GM Assistant',
+      '001316002': 'Ground Processing',
+      '003003018': 'High Dollar OF',
+      '900083238': 'Inventory Control',
+      '900999999': 'Journal Entries',
+      '005572010': 'Labels OF',
+      '900087061': 'Maint.',
+      '900087421': 'Maint. Planner',
+      '900087072': 'Maint. Support',
+      '002008052': 'Merge',
+      '001566001': 'Mixed',
+      '003540009': 'Mod Replenishment',
+      '002551006': 'Module A OF',
+      '002551009': 'Module A Replen',
+      '002552006': 'Module B OF',
+      '002552009': 'Module B Replen',
+      '002553006': 'Module C OF',
+      '002553009': 'Module C Replen',
+      '002554006': 'Module D OF',
+      '002554009': 'Module D Replen',
+      '002555006': 'Module E OF',
+      '002555009': 'Module E Replen',
+      '002556006': 'Module F OF',
+      '002556009': 'Module F Replen',
+      '001560001': 'NonCon and Pallet Pulls',
+      '005001398': 'NonCon FPA',
+      '005001009': 'NonCon Replen',
+      '005080072': 'Noncon Support',
+      '005080287': 'Noncon Trainer',
+      '003540080': 'OF Residual',
+      '003003007': 'Offline Pick',
+      '900083025': 'On Dock Verifier',
+      '006080281': 'Overflow Clerk',
+      '900081065': 'Personnel',
+      '001175299': 'Prelabeled Extendable Processing',
+      '001080500': 'Problems',
+      '003003398': 'Put FPA',
+      '003003039': 'Put Induct',
+      '003541006': 'PUT Spur 1',
+      '003542006': 'PUT Spur 2',
+      '003543006': 'PUT Spur 3',
+      '003544006': 'PUT Spur 4',
+      '003545006': 'PUT Spur 5',
+      '003546006': 'PUT Spur 6',
+      '003547006': 'PUT Spur 7',
+      '003548006': 'PUT Spur 8',
+      '900083049': 'QA Profiling',
+      '006581011': 'Quad 1 Case Loading',
+      '006582011': 'Quad 2 Case Loading',
+      '006583011': 'Quad 3 Case Loading',
+      '006584011': 'Quad 4 Case Loading',
+      '900083242': 'Quality Inspector',
+      '001562001': 'RBD HIGH Item Mix',
+      '900083031': 'Reclaims Processor',
+      '900080089': 'Recycle',
+      '900083027': 'Reports Clerk',
+      '004001911': 'RSR Downtime',
+      '004001398': 'RSR FPA',
+      '006009398': 'Shipping FPA',
+      '006080072': 'Shipping Support',
+      '001018002': 'Small Package Processing',
+      '006029012': 'Small Store Loading',
+      '006029181': 'Small Store Processing',
+      '001564001': 'Speed Clamp',
+      '001563001': 'Speed RC',
+      '003540396': 'SPT 3 Offline',
+      '003540392': 'SPT 3 Online',
+      '003540391': 'SPT1 OF',
+      '001561001': 'SSTK Breakpack',
+      '001569001': 'SSTK Dock Tag Processing',
+      '001001111': 'SSTK Exceptions/Door Runner',
+      '001001005': 'SSTK Hauling',
+      '001001395': 'SSTK on DA Dock',
+      '001271408': 'SSTK Special Project',
+      '002001007': 'Staple Offline',
+      '002001006': 'Staple Online',
+      '001565001': 'Sterilite Loads',
+      '900083063': 'Systems Operator',
+      '001080071': 'Traffic',
+      '003540047': 'Tugger',
+      '005574010': 'TV - Bulk OF',
+      '001002394': 'Unassigned Work - DA',
+      '001001394': 'Unassigned Work - SSTK',
+      '006080035': 'Yard Driver',
+    };
+
+    const rawRowsByFile = new Map();
+    let allAssociates  = [];
+    let scheduledHours = 0;
+    let numDays        = 1;
+    let cardFilter     = null;
+    let shiftFilter    = '';
+
+    const $ = id => document.getElementById(id);
+
+    function toNum(v) {
+      const n = parseFloat(v);
+      return isNaN(n) ? 0 : n;
+    }
+
+    function fmtHours(h) { return h.toFixed(2); }
+
+    function statusClass(totalHrs, sched) {
+      if (!sched) return '';
+      if (totalHrs > sched)  return 'badge-over';
+      if (totalHrs < sched)  return 'badge-under';
+      return 'badge-exact';
+    }
+
+    function statusArrow(totalHrs, sched) {
+      if (!sched) return '';
+      if (totalHrs > sched)  return '▲';
+      if (totalHrs < sched)  return '▼';
+      return '=';
+    }
+
+    function groupRows(rows) {
+      const REQUIRED_COLS = ['Associate Name', 'Associate Number', 'SC Code', 'Hours'];
+      const headers = Object.keys(rows[0] || {});
+      const missing = REQUIRED_COLS.filter(c => !headers.some(h => h.trim() === c));
+      if (missing.length) {
+        throw new Error(`Missing columns: ${missing.join(', ')}\\nFound: ${headers.join(', ')}`);
+      }
+
+      const map = new Map();
+
+      for (const r of rows) {
+        const name  = String(r['Associate Name']   ?? '').trim();
+        const num   = String(r['Associate Number'] ?? '').trim();
+        const shift = r['Shift']  ?? '';
+        const sc    = String(r['SC Code'] ?? '').trim();
+        const hours = toNum(r['Hours']);
+        const vol   = toNum(r['Volume']);
+        const gap   = toNum(r['Task Gap']);
+        const idle  = toNum(r['Idle %']);
+
+        if (!name || !num || !hours) continue;
+
+        const key = num;
+        if (!map.has(key)) {
+          map.set(key, { name, num, shift, totalHours: 0, scCodes: [], details: [] });
+        }
+        const assoc = map.get(key);
+        assoc.totalHours += hours;
+        if (sc && !assoc.scCodes.includes(sc)) assoc.scCodes.push(sc);
+        assoc.details.push({ sc, vol, hours, gap, idle });
+      }
+
+      return Array.from(map.values());
+    }
+
+    function rebuildFromAllFiles() {
+      if (rawRowsByFile.size === 0) {
+        allAssociates = [];
+        cardFilter = null;
+        shiftFilter = '';
+        $('shift-filter').value = '';
+        $('results').classList.add('hidden');
+        $('legend').classList.add('hidden');
+        $('summary-strip').classList.add('hidden');
+        $('summary-strip').classList.remove('grid');
+        $('file-status').textContent = '';
+        $('export-btn').classList.add('hidden');
+        $('export-btn').classList.remove('inline-flex');
+        return;
+      }
+
+      const allRows = [];
+      for (const { rows } of rawRowsByFile.values()) allRows.push(...rows);
+
+      try {
+        allAssociates = groupRows(allRows);
+        const totalRawRows = allRows.length;
+        const fileCount    = rawRowsByFile.size;
+        $('file-status').textContent =
+          `✅ ${fileCount} file${fileCount > 1 ? 's' : ''} loaded · ${totalRawRows} rows · ${allAssociates.length} associates`;
+        renderTable(allAssociates, scheduledHours, $('search-input').value.trim());
+
+      } catch (err) {
+        $('file-status').textContent = `❌ Error: ${err.message}`;
+      }
+    }
+
+    function renderFilePills() {
+      const pillsEl = $('file-pills');
+      pillsEl.innerHTML = '';
+
+      if (rawRowsByFile.size === 0) {
+        pillsEl.classList.add('hidden');
+        pillsEl.classList.remove('flex');
+        return;
+      }
+
+      pillsEl.classList.remove('hidden');
+      pillsEl.classList.add('flex');
+
+      for (const [fname, { rowCount, sheet }] of rawRowsByFile.entries()) {
+        const pill = document.createElement('span');
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border';
+        pill.style.cssText = 'background:#e8effd; color:var(--blue-130); border-color:var(--blue-100);';
+        pill.innerHTML = `
+          <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+          <span>${escHtml(fname)}</span>
+          <span class="opacity-60">(${rowCount} rows${sheet ? `, sheet: ${escHtml(sheet)}` : ''})</span>
+          <button class="ml-1 rounded-full hover:bg-blue-200 px-1 leading-none text-sm font-bold"
+                  data-filename="${escHtml(fname)}">✕</button>
+        `;
+        pill.querySelector('button').addEventListener('click', e => {
+          e.stopPropagation();
+          rawRowsByFile.delete(e.currentTarget.dataset.filename);
+          renderFilePills();
+          rebuildFromAllFiles();
+          $('file-input').value = '';
+        });
+        pillsEl.appendChild(pill);
+      }
+
+      if (rawRowsByFile.size > 1) {
+        const clearBtn = document.createElement('button');
+        clearBtn.className = 'px-3 py-1 rounded-full text-xs font-semibold border';
+        clearBtn.style.cssText = 'border-color:var(--red-100); color:var(--red-100); background:var(--red-10);';
+        clearBtn.textContent = 'Clear all';
+        clearBtn.addEventListener('click', () => {
+          rawRowsByFile.clear();
+          $('file-input').value = '';
+          renderFilePills();
+          rebuildFromAllFiles();
+        });
+        pillsEl.appendChild(clearBtn);
+      }
+    }
+
+    function renderTable(associates, sched, query) {
+      const plannedTotal = (sched && numDays) ? sched * numDays : 0;
+
+      const dh = $('delta-header');
+      if (dh) dh.textContent = plannedTotal
+        ? `Δ vs Planned (${plannedTotal}h)`
+        : 'Δ vs Planned';
+
+      const tbody = $('table-body');
+      tbody.innerHTML = '';
+
+      let filtered = associates;
+      if (query) {
+        const q = query.toLowerCase();
+        filtered = filtered.filter(a =>
+          a.name.toLowerCase().includes(q) ||
+          a.num.toLowerCase().includes(q)
+        );
+      }
+      if (cardFilter && plannedTotal) {
+        if (cardFilter === 'over')  filtered = filtered.filter(a => a.totalHours > plannedTotal);
+        if (cardFilter === 'under') filtered = filtered.filter(a => a.totalHours < plannedTotal);
+        if (cardFilter === 'exact') filtered = filtered.filter(a => Math.abs(a.totalHours - plannedTotal) < 0.005);
+      }
+      if (shiftFilter) {
+        filtered = filtered.filter(a => String(a.shift) === shiftFilter);
+      }
+
+      filtered.sort((a, b) => {
+        if (plannedTotal) {
+          const da = a.totalHours - plannedTotal;
+          const db = b.totalHours - plannedTotal;
+          if (da > 0 && db <= 0) return -1;
+          if (db > 0 && da <= 0) return 1;
+        }
+        return b.totalHours - a.totalHours;
+      });
+
+      const uniqueNames = new Set(filtered.map(a => a.name.toUpperCase()));
+      const uniqueCount = uniqueNames.size;
+
+      $('row-count').textContent = `${uniqueCount} associate${uniqueCount !== 1 ? 's' : ''}`;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-gray-400">No associates match your search.</td></tr>`;
+        return;
+      }
+
+      for (const [i, a] of filtered.entries()) {
+        const cls      = statusClass(a.totalHours, plannedTotal);
+        const arrow    = statusArrow(a.totalHours, plannedTotal);
+        const delta    = plannedTotal ? (a.totalHours - plannedTotal) : null;
+        const deltaClass = delta === null ? 'text-gray-300'
+                         : delta > 0    ? 'text-red-600'
+                         : delta < 0    ? 'text-green-700'
+                         : 'text-yellow-700';
+        const detailId  = `detail-${i}`;
+
+        const tr = document.createElement('tr');
+        tr.className = 'border-t cursor-pointer';
+        tr.style.borderColor = 'var(--gray-50)';
+
+        tr.innerHTML = `
+          <td class="px-4 py-3 text-gray-400 expand-btn">
+            <span class="expand-icon text-lg leading-none select-none">▶</span>
+          </td>
+          <td class="px-4 py-3 font-medium">${escHtml(a.name)}</td>
+          <td class="px-4 py-3 text-gray-600 tabular-nums">${escHtml(a.num)}</td>
+          <td class="px-4 py-3 text-gray-600">${escHtml(String(a.shift))}</td>
+          <td class="px-4 py-3 text-right">
+            <span class="inline-block min-w-[5.5rem] text-center px-3 py-1.5 rounded-lg font-bold tabular-nums text-base ${cls}">
+              ${fmtHours(a.totalHours)}
+            </span>
+          </td>
+          <td class="px-4 py-3 text-right tabular-nums font-semibold whitespace-nowrap ${deltaClass}">
+            ${delta === null
+              ? '&mdash;'
+              : `<span class="mr-2">${arrow}</span><span>${(delta > 0 ? '+' : '') + fmtHours(delta)}</span>`
+            }
+          </td>
+        `;
+
+        tr.addEventListener('click', () => toggleDetail(tr, detailId));
+        tbody.appendChild(tr);
+
+        const dtr = document.createElement('tr');
+        dtr.id = detailId;
+        dtr.className = 'detail-row hidden';
+        dtr.innerHTML = `
+          <td colspan="6" class="px-6 pb-4 pt-1">
+            <table class="detail-table w-full text-xs rounded-lg overflow-hidden border" style="border-color:var(--gray-50);">
+              <thead>
+                <tr>
+                  <th class="px-3 py-2 text-left text-white">Department</th>
+                  <th class="px-3 py-2 text-right text-white">Hours</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${a.details.map(d => `
+                  <tr class="border-t" style="border-color:var(--gray-50);">
+                    <td class="px-3 py-1.5 text-gray-600">${escHtml(sccDeptMap[d.sc] || d.sc)}</td>
+                    <td class="px-3 py-1.5 text-right tabular-nums font-medium">${fmtHours(d.hours)}</td>
+                  </tr>`).join('')}
+                <tr class="border-t font-semibold" style="border-color:var(--gray-50); background:#f0f4ff;">
+                  <td class="px-3 py-1.5">TOTAL</td>
+                  <td class="px-3 py-1.5 text-right tabular-nums">${fmtHours(a.totalHours)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </td>
+        `;
+        tbody.appendChild(dtr);
+      }
+
+      if (plannedTotal && associates.length) {
+        const overAll  = associates.filter(a => a.totalHours > plannedTotal).length;
+        const underAll = associates.filter(a => a.totalHours < plannedTotal).length;
+        const exactAll = associates.filter(a => Math.abs(a.totalHours - plannedTotal) < 0.005).length;
+        const totalAll = new Set(associates.map(a => a.name.toUpperCase())).size;
+        const strip    = $('summary-strip');
+        const label    = numDays > 1
+          ? `${sched}h × ${numDays} days = ${plannedTotal}h`
+          : `${plannedTotal}h planned`;
+
+        const activeRing = 'outline outline-2 outline-offset-2 outline-gray-600 scale-105';
+
+        const cardBtn = (filterKey, badgeClass, count, labelText) => `
+          <button
+            data-filter="${filterKey}"
+            class="stat-card rounded-xl p-4 border shadow-sm text-center transition-transform ${badgeClass} ${cardFilter === filterKey ? activeRing : 'hover:scale-105'}"
+            style="${!badgeClass ? 'background:white; border-color:var(--gray-50); color:var(--gray-160);' : ''}">
+            <p class="text-2xl font-bold tabular-nums">${count}</p>
+            <p class="text-xs mt-0.5">${labelText}</p>
+            ${cardFilter === filterKey ? '<p class="text-xs mt-1 font-semibold opacity-70">✕ click to clear</p>' : ''}
+          </button>`;
+
+        strip.innerHTML =
+          cardBtn('all',   '', totalAll, 'Total Associates') +
+          cardBtn('over',  'badge-over',  overAll,  `Over ${label}`) +
+          cardBtn('under', 'badge-under', underAll, `Under ${label}`) +
+          cardBtn('exact', 'badge-exact', exactAll, 'Exact match');
+
+        strip.querySelectorAll('button[data-filter]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const key = btn.dataset.filter;
+            cardFilter = (cardFilter === key || key === 'all') ? null : key;
+            renderTable(allAssociates, scheduledHours, $('search-input').value.trim());
+          });
+        });
+
+        strip.classList.remove('hidden');
+        strip.classList.add('grid');
+      } else {
+        $('summary-strip').classList.add('hidden');
+        $('summary-strip').classList.remove('grid');
+      }
+
+      $('legend').classList.remove('hidden');
+      $('legend').classList.add('flex');
+      $('results').classList.remove('hidden');
+      $('export-btn').classList.remove('hidden');
+      $('export-btn').classList.add('inline-flex');
+    }
+
+    function exportToExcel() {
+      const sched        = scheduledHours;
+      const plannedTotal = sched && numDays ? sched * numDays : 0;
+
+      const summaryData = allAssociates.map(a => {
+        const delta = plannedTotal ? +(a.totalHours - plannedTotal).toFixed(2) : null;
+        return {
+          'Associate Name':   a.name,
+          'Associate Number': a.num,
+          'Shift':            a.shift,
+          'Total Hours':      +a.totalHours.toFixed(2),
+          ...(plannedTotal ? { 'Planned Hours': plannedTotal, 'Delta': delta } : {}),
+          ...(plannedTotal ? { 'Status': delta > 0 ? 'Over' : delta < 0 ? 'Under' : 'Exact' } : {}),
+        };
+      });
+
+      const detailData = [];
+      for (const a of allAssociates) {
+        for (const d of a.details) {
+          detailData.push({
+            'Associate Name':   a.name,
+            'Associate Number': a.num,
+            'Department':       sccDeptMap[d.sc] || d.sc,
+            'Hours':            +d.hours.toFixed(2),
+          });
+        }
+      }
+
+      const wb = XLSX.utils.book_new();
+      const summarySheet = XLSX.utils.json_to_sheet(summaryData);
+      const detailSheet  = XLSX.utils.json_to_sheet(detailData);
+
+      XLSX.utils.book_append_sheet(wb, summarySheet, 'Summary');
+      XLSX.utils.book_append_sheet(wb, detailSheet,  'Detail');
+
+      const date = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `DC6070_AssociateHours_${date}.xlsx`);
+    }
+
+    function toggleDetail(tr, detailId) {
+      const dtr = document.getElementById(detailId);
+      const expanded = tr.getAttribute('aria-expanded') === 'true';
+      dtr.classList.toggle('hidden', expanded);
+      tr.setAttribute('aria-expanded', String(!expanded));
+      const icon = tr.querySelector('.expand-icon');
+      if (icon) icon.textContent = expanded ? '▶' : '▼';
+    }
+
+    function escHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    async function readFileIntoState(file) {
+      return new Promise(resolve => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          try {
+            console.log('Reading file:', file.name);
+            const data = new Uint8Array(e.target.result);
+            const wb   = XLSX.read(data, { type: 'array' });
+            console.log('Workbook sheets:', wb.SheetNames);
+            
+            // Smart sheet detection: find sheet with required columns
+            // More flexible matching - normalize column names
+            const REQUIRED_COLS = [
+              { pattern: /associate\s*name/i, name: 'Associate Name' },
+              { pattern: /associate\s*number/i, name: 'Associate Number' },
+              { pattern: /sc\s*code/i, name: 'SC Code' },
+              { pattern: /hours?$/i, name: 'Hours' }
+            ];
+            let rows = null;
+            let sheetUsed = null;
+            
+            for (const sheetName of wb.SheetNames) {
+              console.log('Checking sheet:', sheetName);
+              const ws = wb.Sheets[sheetName];
+              const testRows = XLSX.utils.sheet_to_json(ws, { defval: '', header: 1 });
+              console.log('  Row count:', testRows.length);
+              
+              if (!testRows.length) continue;
+              
+              // Check if first row (headers) contains all required columns
+              const headers = testRows[0] || [];
+              console.log('  Headers found:', headers);
+              
+              const matchedCols = REQUIRED_COLS.filter(req => 
+                headers.some(h => req.pattern.test(String(h).trim()))
+              );
+              console.log('  Matched columns:', matchedCols.map(c => c.name));
+              
+              const hasAllCols = matchedCols.length === REQUIRED_COLS.length;
+              console.log('  Has all required columns?', hasAllCols, `(${matchedCols.length}/${REQUIRED_COLS.length})`);
+              
+              if (hasAllCols) {
+                rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+                sheetUsed = sheetName;
+                console.log('  ✅ Using this sheet! Rows:', rows.length);
+                break;
+              }
+            }
+            
+            if (!rows || !rows.length) {
+              const allHeaders = [];
+              for (const sheetName of wb.SheetNames) {
+                const ws = wb.Sheets[sheetName];
+                const testRows = XLSX.utils.sheet_to_json(ws, { defval: '', header: 1 });
+                if (testRows.length) allHeaders.push(`${sheetName}: [${testRows[0].join(', ')}]`);
+              }
+              const msg = `No valid data sheet found.\n\nLooking for: Associate Name, Associate Number, SC Code, Hours\n\nFound sheets:\n${allHeaders.join('\n')}`;
+              console.error(msg);
+              throw new Error(msg);
+            }
+            
+            console.log('✅ File loaded:', file.name, '- Rows:', rows.length, '- Sheet:', sheetUsed);
+            rawRowsByFile.set(file.name, { rows, rowCount: rows.length, sheet: sheetUsed });
+          } catch (err) {
+            console.error('Error reading file:', err);
+            $('file-status').textContent = `❌ ${file.name}: ${err.message}`;
+          }
+          resolve();
+        };
+        reader.onerror = e => {
+          console.error('FileReader error:', e);
+          $('file-status').textContent = `❌ Could not read ${file.name}.`;
+          resolve();
+        };
+        reader.readAsArrayBuffer(file);
+      });
+    }
+
+    async function handleFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      $('loading').classList.remove('hidden');
+      $('loading').classList.add('flex');
+      $('file-status').textContent = `Parsing ${fileList.length} file${fileList.length > 1 ? 's' : ''}…`;
+
+      await Promise.all(Array.from(fileList).map(readFileIntoState));
+
+      renderFilePills();
+      rebuildFromAllFiles();
+
+      $('loading').classList.add('hidden');
+      $('loading').classList.remove('flex');
+    }
+
+    $('file-input').addEventListener('change', e => handleFiles(e.target.files));
+
+    $('scheduled-hours').addEventListener('change', () => {
+      scheduledHours = parseFloat($('scheduled-hours').value) || 0;
+      if (allAssociates.length) renderTable(allAssociates, scheduledHours, $('search-input').value.trim());
+    });
+
+    $('num-days').addEventListener('change', () => {
+      numDays = parseInt($('num-days').value, 10) || 1;
+      if (allAssociates.length) renderTable(allAssociates, scheduledHours, $('search-input').value.trim());
+    });
+
+    $('shift-filter').addEventListener('change', () => {
+      shiftFilter = $('shift-filter').value;
+      if (allAssociates.length) renderTable(allAssociates, scheduledHours, $('search-input').value.trim());
+    });
+
+    $('search-input').addEventListener('input', () => {
+      if (allAssociates.length) renderTable(allAssociates, scheduledHours, $('search-input').value.trim());
+    });
+
+    const zone = $('drop-zone');
+    zone.addEventListener('dragover',  e => { e.preventDefault(); zone.classList.add('dragover'); });
+    zone.addEventListener('dragleave', ()  => zone.classList.remove('dragover'));
+    zone.addEventListener('drop', e => {
+      e.preventDefault();
+      zone.classList.remove('dragover');
+      handleFiles(e.dataTransfer.files);
+    });
+  </script>
+</body>
+</html>

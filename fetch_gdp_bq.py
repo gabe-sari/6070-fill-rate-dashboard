@@ -39,6 +39,7 @@ except ImportError:
 
 # Table names
 BQ_PROJECT = os.getenv("BQ_PROJECT", "wmt-supply-chain-obsl")
+BQ_BILLING_PROJECT = os.getenv("BQ_BILLING_PROJECT", BQ_PROJECT)  # Fall back to data project if not set
 PO_TABLE = f"{BQ_PROJECT}.us_supplychain_obsl_it_tables.obsl_po_data"
 RCA_TABLE = f"{BQ_PROJECT}.us_supplychain_obsl_tables.obsl_rca_data"
 
@@ -64,9 +65,12 @@ def get_bigquery_client() -> bigquery.Client:
         scopes=["https://www.googleapis.com/auth/bigquery.readonly"]
     )
     
+    # Use billing project for job creation (queries), but can access data from other projects
+    billing_project = os.getenv("BQ_BILLING_PROJECT", credentials.project_id or BQ_PROJECT)
+    
     return bigquery.Client(
         credentials=credentials,
-        project=credentials.project_id
+        project=billing_project  # This is where jobs/queries run
     )
 
 

@@ -70,7 +70,10 @@ def _headers(
         "wmt-security-id":    security_id,
         "wmt-token":          token,
         "wmt-userid":         userid,
-        "cookie":             f"JSESSIONID={jsessionid}",
+        # Only send JSESSIONID cookie if we actually have one — sending an
+        # empty value corrupts the Cookie header and may cause GLS to reject
+        # the request even though WMT-Token alone is often sufficient.
+        **({"cookie": f"JSESSIONID={jsessionid}"} if jsessionid else {}),
     }
 
 

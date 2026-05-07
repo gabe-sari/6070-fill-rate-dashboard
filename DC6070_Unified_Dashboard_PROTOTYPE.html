@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DC 6070 Unified Operations Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    /* ══════════════ WALMART COLOR SYSTEM ══════════════ */
+    :root {
+      --blue-100: #0053e2;   /* primary */
+      --blue-110: #0046c0;   /* hover */
+      --blue-130: #00348e;   /* pressed */
+      --spark-100: #ffc220;  /* accent */
+      --spark-140: #995213;  /* warning text */
+      --red-100: #ea1100;    /* error/over */
+      --red-10: #fff0ee;     /* error bg */
+      --green-100: #2a8703;  /* success/under */
+      --green-10: #f0fae9;   /* success bg */
+      --gray-160: #1a1a1a;   /* text */
+      --gray-100: #74767c;   /* subtle text */
+      --gray-50:  #d0d0d0;   /* borders */
+      --gray-10:  #f5f5f5;   /* bg */
+    }
+
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--gray-10); color: var(--gray-160); }
+
+    /* ── tabs ── */
+    .tab-btn {
+      padding: 0.75rem 1.5rem;
+      font-weight: 600;
+      border-bottom: 3px solid transparent;
+      transition: all 0.2s;
+      color: var(--gray-100);
+    }
+    .tab-btn:hover { color: var(--blue-100); }
+    .tab-btn.active {
+      color: var(--blue-100);
+      border-bottom-color: var(--blue-100);
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ── badges ── */
+    .badge-over  { background: var(--red-10);   color: var(--red-100);   border: 1px solid var(--red-100);  }
+    .badge-under { background: var(--green-10); color: var(--green-100); border: 1px solid var(--green-100); }
+    .badge-exact { background: #fffbea;         color: var(--spark-140); border: 1px solid var(--spark-100); }
+
+    /* ── summary cards ── */
+    .stat-card {
+      background: white;
+      border: 1px solid var(--gray-50);
+      border-radius: 0.75rem;
+      padding: 1.5rem;
+      text-align: center;
+      transition: transform 0.2s, box-shadow 0.2s;
+      cursor: pointer;
+    }
+    .stat-card:hover { transform: scale(1.05); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+    .stat-card.active {
+      outline: 2px solid var(--gray-160);
+      outline-offset: 2px;
+      transform: scale(1.05);
+    }
+
+    /* ── tables ── */
+    thead th { background: var(--blue-100); color: #fff; }
+    tbody tr:hover > td { background: #f0f4ff; }
+    tbody tr.detail-row > td { background: #fafbff; }
+    tbody tr.detail-row:hover > td { background: #eef2ff; }
+
+    /* ── drop zone ── */
+    #drop-zone {
+      border: 2px dashed var(--blue-100);
+      transition: background 0.2s, border-color 0.2s;
+    }
+    #drop-zone.dragover { background: #e8effd; border-color: var(--blue-130); }
+
+    /* ── misc ── */
+    .expand-btn { cursor: pointer; user-select: none; }
+    .expand-btn:hover { color: var(--blue-100); }
+    .spinner {
+      width: 2rem; height: 2rem;
+      border: 3px solid var(--gray-50);
+      border-top-color: var(--blue-100);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    *:focus-visible { outline: 3px solid var(--spark-100); outline-offset: 2px; }
+  </style>
+</head>
+
+<body class="min-h-screen">
+
+  <!-- ══════════════ HEADER ══════════════ -->
+  <header class="text-white py-4 px-6 shadow-md" style="background:var(--blue-100);">
+    <div class="max-w-7xl mx-auto">
+      <h1 class="text-3xl font-bold mb-3">DC 6070 Operations Dashboard</h1>
+      <nav class="flex gap-1 border-b border-white/20">
+        <button class="tab-btn active" data-tab="labor">Labor Hours</button>
+        <button class="tab-btn" data-tab="fillrate">Fill Rate</button>
+        <button class="tab-btn" data-tab="gls">GLS Moves</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ══════════════ MAIN CONTENT ══════════════ -->
+  <main class="max-w-7xl mx-auto px-4 py-6">
+
+    <!-- ────────── TAB: Labor Hours ────────── -->
+    <div id="tab-labor" class="tab-panel active">
+      <div class="bg-white rounded-xl shadow-sm border p-6 mb-6" style="border-color:var(--gray-50);">
+        <h2 class="font-semibold text-lg mb-4" style="color:var(--blue-100);">Upload Associate Hours Report</h2>
+
+        <div id="drop-zone"
+             class="rounded-xl p-8 text-center cursor-pointer mb-4"
+             onclick="document.getElementById('file-input').click()">
+          <svg class="mx-auto mb-3 w-12 h-12 opacity-40" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                  d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+          </svg>
+          <p class="font-medium text-gray-600">Drag & drop files or <span class="underline" style="color:var(--blue-100);">click to browse</span></p>
+          <p class="text-sm text-gray-400 mt-1">.csv or .xlsx · multiple files OK</p>
+          <input id="file-input" type="file" accept=".csv,.xlsx" multiple class="hidden"/>
+        </div>
+
+        <div id="file-pills" class="hidden flex-wrap gap-2 mb-4"></div>
+        <div id="file-status" class="text-sm text-gray-500 mb-4"></div>
+
+        <div class="flex flex-wrap gap-4">
+          <label class="font-semibold">Shift Length:</label>
+          <select id="scheduled-hours" class="border rounded-lg px-4 py-2 font-medium" style="border-color:var(--blue-100);">
+            <option value="">— select —</option>
+            <option value="8">8 hours</option>
+            <option value="10">10 hours</option>
+            <option value="12">12 hours</option>
+          </select>
+
+          <label class="font-semibold">Days Worked:</label>
+          <select id="num-days" class="border rounded-lg px-4 py-2 font-medium" style="border-color:var(--blue-100);">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+            <option value="6">6</option>
+            <option value="7">7</option>
+          </select>
+
+          <label class="font-semibold ml-auto">Search:</label>
+          <input id="search-input" type="search" placeholder="Name or number…"
+                 class="border rounded-lg px-3 py-2 w-56" style="border-color:var(--gray-100);"/>
+        </div>
+      </div>
+
+      <!-- summary cards -->
+      <div id="summary-strip" class="hidden grid grid-cols-4 gap-4 mb-6"></div>
+
+      <!-- results table -->
+      <div id="results" class="hidden bg-white rounded-xl shadow-sm border" style="border-color:var(--gray-50);">
+        <div class="px-6 py-3 border-b flex justify-between" style="border-color:var(--gray-50);">
+          <h2 class="font-semibold text-lg" style="color:var(--blue-100);">Results</h2>
+          <button id="export-btn" onclick="exportLaborToExcel()" class="hidden px-4 py-1.5 rounded-lg text-sm font-semibold text-white" style="background:var(--green-100);">
+            Export Excel
+          </button>
+        </div>
+        <table class="w-full text-sm">
+          <thead>
+            <tr>
+              <th class="px-4 py-3 text-left font-semibold w-8"></th>
+              <th class="px-4 py-3 text-left font-semibold">Associate</th>
+              <th class="px-4 py-3 text-left font-semibold">Number</th>
+              <th class="px-4 py-3 text-right font-semibold">Total Hours</th>
+              <th class="px-4 py-3 text-right font-semibold" id="delta-header">Δ vs Planned</th>
+            </tr>
+          </thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ────────── TAB: Fill Rate (placeholder) ────────── -->
+    <div id="tab-fillrate" class="tab-panel">
+      <div class="bg-white rounded-xl shadow-sm border p-12 text-center" style="border-color:var(--gray-50);">
+        <svg class="mx-auto mb-4 w-16 h-16 opacity-20" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+        </svg>
+        <h2 class="text-2xl font-bold mb-2" style="color:var(--blue-100);">Fill Rate Dashboard</h2>
+        <p class="text-gray-600 mb-4">This tab will integrate your existing FastAPI fill rate dashboard.</p>
+        <p class="text-sm text-gray-400">Features: GDP/AIS/GLS data fetch, SLA tracking, pallet move history</p>
+      </div>
+    </div>
+
+    <!-- ────────── TAB: GLS Moves (placeholder) ────────── -->
+    <div id="tab-gls" class="tab-panel">
+      <div class="bg-white rounded-xl shadow-sm border p-12 text-center" style="border-color:var(--gray-50);">
+        <svg class="mx-auto mb-4 w-16 h-16 opacity-20" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
+        </svg>
+        <h2 class="text-2xl font-bold mb-2" style="color:var(--blue-100);">GLS Move History</h2>
+        <p class="text-gray-600 mb-4">BigQuery or GLS API integration for pallet container moves.</p>
+        <p class="text-sm text-gray-400">Features: Search by container ID, date range filter, completion status</p>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ══════════════ SCRIPT ══════════════ -->
+  <script>
+    // ── tab switcher ──────────────────────────────────────────────────────────
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(`tab-${tab}`).classList.add('active');
+      });
+    });
+
+    // ── labor hours logic (ported from Associate_Hours_Validation_Tool.html) ──
+    const rawRowsByFile = new Map();
+    let allAssociates  = [];
+    let scheduledHours = 0;
+    let numDays        = 1;
+    let cardFilter     = null;
+
+    const $ = id => document.getElementById(id);
+    const toNum = v => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
+    const fmtHours = h => h.toFixed(2);
+
+    function statusClass(totalHrs, sched) {
+      if (!sched) return '';
+      if (totalHrs > sched)  return 'badge-over';
+      if (totalHrs < sched)  return 'badge-under';
+      return 'badge-exact';
+    }
+
+    function statusArrow(totalHrs, sched) {
+      if (!sched) return '';
+      if (totalHrs > sched)  return '▲';
+      if (totalHrs < sched)  return '▼';
+      return '=';
+    }
+
+    function groupRows(rows) {
+      const map = new Map();
+      for (const r of rows) {
+        const name  = String(r['Associate Name'] ?? '').trim();
+        const num   = String(r['Associate Number'] ?? '').trim();
+        const hours = toNum(r['Hours']);
+        if (!name || !num || !hours) continue;
+
+        const key = num;
+        if (!map.has(key)) {
+          map.set(key, { name, num, totalHours: 0, details: [] });
+        }
+        const assoc = map.get(key);
+        assoc.totalHours += hours;
+        assoc.details.push({ hours });
+      }
+      return Array.from(map.values());
+    }
+
+    function rebuildFromAllFiles() {
+      if (rawRowsByFile.size === 0) {
+        allAssociates = [];
+        $('results').classList.add('hidden');
+        $('summary-strip').classList.add('hidden');
+        $('file-status').textContent = '';
+        return;
+      }
+
+      const allRows = [];
+      for (const { rows } of rawRowsByFile.values()) allRows.push(...rows);
+
+      try {
+        allAssociates = groupRows(allRows);
+        $('file-status').textContent = `✅ ${rawRowsByFile.size} file(s) · ${allRows.length} rows · ${allAssociates.length} associates`;
+        renderTable(allAssociates, scheduledHours, $('search-input').value.trim());
+      } catch (err) {
+        $('file-status').textContent = `❌ ${err.message}`;
+      }
+    }
+
+    function renderFilePills() {
+      const pillsEl = $('file-pills');
+      pillsEl.innerHTML = '';
+      if (rawRowsByFile.size === 0) {
+        pillsEl.classList.add('hidden');
+        return;
+      }
+      pillsEl.classList.remove('hidden');
+      pillsEl.classList.add('flex');
+
+      for (const [fname, { rowCount }] of rawRowsByFile.entries()) {
+        const pill = document.createElement('span');
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border';
+        pill.style.cssText = 'background:#e8effd; color:var(--blue-130); border-color:var(--blue-100);';
+        pill.innerHTML = `
+          <span>${escHtml(fname)}</span>
+          <span class="opacity-60">(${rowCount})</span>
+          <button class="ml-1 rounded-full hover:bg-blue-200 px-1" data-filename="${escHtml(fname)}">✕</button>
+        `;
+        pill.querySelector('button').addEventListener('click', e => {
+          e.stopPropagation();
+          rawRowsByFile.delete(e.currentTarget.dataset.filename);
+          renderFilePills();
+          rebuildFromAllFiles();
+        });
+        pillsEl.appendChild(pill);
+      }
+    }
+
+    function renderTable(associates, sched, query) {
+      const plannedTotal = (sched && numDays) ? sched * numDays : 0;
+      const dh = $('delta-header');
+      if (dh) dh.textContent = plannedTotal ? `Δ vs ${plannedTotal}h` : 'Δ vs Planned';
+
+      const tbody = $('table-body');
+      tbody.innerHTML = '';
+
+      let filtered = associates;
+      if (query) {
+        const q = query.toLowerCase();
+        filtered = filtered.filter(a => a.name.toLowerCase().includes(q) || a.num.toLowerCase().includes(q));
+      }
+      if (cardFilter && plannedTotal) {
+        if (cardFilter === 'over')  filtered = filtered.filter(a => a.totalHours > plannedTotal);
+        if (cardFilter === 'under') filtered = filtered.filter(a => a.totalHours < plannedTotal);
+        if (cardFilter === 'exact') filtered = filtered.filter(a => Math.abs(a.totalHours - plannedTotal) < 0.005);
+      }
+
+      filtered.sort((a, b) => b.totalHours - a.totalHours);
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-10 text-center text-gray-400">No results</td></tr>`;
+        return;
+      }
+
+      for (const a of filtered) {
+        const cls   = statusClass(a.totalHours, plannedTotal);
+        const arrow = statusArrow(a.totalHours, plannedTotal);
+        const delta = plannedTotal ? (a.totalHours - plannedTotal) : null;
+        const deltaClass = delta === null ? 'text-gray-300'
+                         : delta > 0    ? 'text-red-600'
+                         : delta < 0    ? 'text-green-700'
+                         : 'text-yellow-700';
+
+        const tr = document.createElement('tr');
+        tr.className = 'border-t';
+        tr.style.borderColor = 'var(--gray-50)';
+        tr.innerHTML = `
+          <td class="px-4 py-3"></td>
+          <td class="px-4 py-3 font-medium">${escHtml(a.name)}</td>
+          <td class="px-4 py-3 text-gray-600 tabular-nums">${escHtml(a.num)}</td>
+          <td class="px-4 py-3 text-right">
+            <span class="inline-block px-3 py-1.5 rounded-lg font-bold tabular-nums ${cls}">
+              ${fmtHours(a.totalHours)}
+            </span>
+          </td>
+          <td class="px-4 py-3 text-right tabular-nums font-semibold ${deltaClass}">
+            ${delta === null ? '—' : `<span class="mr-2">${arrow}</span>${(delta > 0 ? '+' : '') + fmtHours(delta)}`}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      }
+
+      // summary cards
+      if (plannedTotal && associates.length) {
+        const overAll  = associates.filter(a => a.totalHours > plannedTotal).length;
+        const underAll = associates.filter(a => a.totalHours < plannedTotal).length;
+        const exactAll = associates.filter(a => Math.abs(a.totalHours - plannedTotal) < 0.005).length;
+        const totalAll = associates.length;
+
+        const strip = $('summary-strip');
+        strip.innerHTML = `
+          <button data-filter="all" class="stat-card ${cardFilter === null ? 'active' : ''}">
+            <div class="text-3xl font-bold">${totalAll}</div>
+            <div class="text-sm text-gray-600 mt-1">Total</div>
+          </button>
+          <button data-filter="over" class="stat-card badge-over ${cardFilter === 'over' ? 'active' : ''}">
+            <div class="text-3xl font-bold">${overAll}</div>
+            <div class="text-sm mt-1">Over ${plannedTotal}h</div>
+          </button>
+          <button data-filter="under" class="stat-card badge-under ${cardFilter === 'under' ? 'active' : ''}">
+            <div class="text-3xl font-bold">${underAll}</div>
+            <div class="text-sm mt-1">Under ${plannedTotal}h</div>
+          </button>
+          <button data-filter="exact" class="stat-card badge-exact ${cardFilter === 'exact' ? 'active' : ''}">
+            <div class="text-3xl font-bold">${exactAll}</div>
+            <div class="text-sm mt-1">Exact</div>
+          </button>
+        `;
+
+        strip.querySelectorAll('button[data-filter]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const key = btn.dataset.filter;
+            cardFilter = (cardFilter === key || key === 'all') ? null : key;
+            renderTable(allAssociates, scheduledHours, $('search-input').value.trim());
+          });
+        });
+
+        strip.classList.remove('hidden');
+        strip.classList.add('grid');
+      }
+
+      $('results').classList.remove('hidden');
+      $('export-btn').classList.remove('hidden');
+      $('export-btn').classList.add('inline-flex');
+    }
+
+    function exportLaborToExcel() {
+      const sched = scheduledHours;
+      const plannedTotal = sched && numDays ? sched * numDays : 0;
+      const data = allAssociates.map(a => {
+        const delta = plannedTotal ? +(a.totalHours - plannedTotal).toFixed(2) : null;
+        return {
+          'Associate': a.name,
+          'Number': a.num,
+          'Hours': +a.totalHours.toFixed(2),
+          ...(plannedTotal ? { 'Planned': plannedTotal, 'Delta': delta } : {}),
+        };
+      });
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.json_to_sheet(data);
+      XLSX.utils.book_append_sheet(wb, ws, 'Labor Hours');
+      XLSX.writeFile(wb, `DC6070_LaborHours_${new Date().toISOString().slice(0,10)}.xlsx`);
+    }
+
+    function escHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    async function readFileIntoState(file) {
+      return new Promise(resolve => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          try {
+            const data = new Uint8Array(e.target.result);
+            const wb   = XLSX.read(data, { type: 'array' });
+            const ws   = wb.Sheets[wb.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+            if (!rows.length) throw new Error(`${file.name} is empty`);
+            rawRowsByFile.set(file.name, { rows, rowCount: rows.length });
+          } catch (err) {
+            $('file-status').textContent = `❌ ${file.name}: ${err.message}`;
+          }
+          resolve();
+        };
+        reader.readAsArrayBuffer(file);
+      });
+    }
+
+    async function handleFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      await Promise.all(Array.from(fileList).map(readFileIntoState));
+      renderFilePills();
+      rebuildFromAllFiles();
+    }
+
+    $('file-input').addEventListener('change', e => handleFiles(e.target.files));
+    $('scheduled-hours').addEventListener('change', () => {
+      scheduledHours = parseFloat($('scheduled-hours').value) || 0;
+      if (allAssociates.length) renderTable(allAssociates, scheduledHours, $('search-input').value.trim());
+    });
+    $('num-days').addEventListener('change', () => {
+      numDays = parseInt($('num-days').value, 10) || 1;
+      if (allAssociates.length) renderTable(allAssociates, scheduledHours, $('search-input').value.trim());
+    });
+    $('search-input').addEventListener('input', () => {
+      if (allAssociates.length) renderTable(allAssociates, scheduledHours, $('search-input').value.trim());
+    });
+
+    const zone = $('drop-zone');
+    zone.addEventListener('dragover',  e => { e.preventDefault(); zone.classList.add('dragover'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+    zone.addEventListener('drop', e => {
+      e.preventDefault();
+      zone.classList.remove('dragover');
+      handleFiles(e.dataTransfer.files);
+    });
+  </script>
+</body>
+</html>
