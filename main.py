@@ -31,6 +31,13 @@ except ImportError:
     GDP_FETCH_AVAILABLE = False
 
 try:
+    from fetch_gdp_bq import fetch_all_pages as fetch_all_pages_bq
+    from fetch_gdp_bq import rows_to_dataframe as rows_to_dataframe_bq
+    BQ_FETCH_AVAILABLE = True
+except ImportError:
+    BQ_FETCH_AVAILABLE = False
+
+try:
     from fetch_ais import fetch_trailer_map, verify_session as ais_verify
     AIS_FETCH_AVAILABLE = True
 except ImportError:
@@ -52,6 +59,9 @@ try:
     GLS_BQ_AVAILABLE = True
 except ImportError:
     GLS_BQ_AVAILABLE = False
+
+# DATA_SOURCE: "bigquery" = use BQ tables | "gdp" = use GDP GraphQL API (default)
+DATA_SOURCE = os.environ.get("DATA_SOURCE", "gdp").lower()
 
 # GLS_DATASOURCE = "bigquery" → use BQ; anything else → GLS site API
 GLS_DATASOURCE = os.environ.get("GLS_DATASOURCE", "api").lower()
@@ -122,9 +132,9 @@ async def root(request: Request):
     """Render main dashboard page."""
     token = _get_gdp_token()
     return templates.TemplateResponse(
-        "index.html",
-        {
-            "request": request,
+        request=request,
+        name="index.html",
+        context={
             "has_gdp_token": GDP_FETCH_AVAILABLE,
             "token_in_env": bool(token),
         }
@@ -134,13 +144,13 @@ async def root(request: Request):
 @app.get("/test", response_class=HTMLResponse)
 async def test_page(request: Request):
     """Test page for debugging file upload."""
-    return templates.TemplateResponse("test.html", {"request": request})
+    return templates.TemplateResponse(request=request, name="test.html", context={})
 
 
 @app.get("/simple", response_class=HTMLResponse)
 async def simple_page(request: Request):
     """Super simple upload page."""
-    return templates.TemplateResponse("simple.html", {"request": request})
+    return templates.TemplateResponse(request=request, name="simple.html", context={})
 
 
 @app.post("/api/upload-csv", response_class=HTMLResponse)
@@ -172,8 +182,9 @@ async def upload_csv(
         csv_dc = str(records[0].get("dc_number", "—")) if records else "—"
 
         return templates.TemplateResponse(
-            "dashboard.html",
-            {"request": request, "data": data, "dc_number": csv_dc}
+            request=request,
+            name="dashboard.html",
+            context={"data": data, "dc_number": csv_dc}
         )
     
     except Exception as e:
@@ -242,7 +253,107 @@ async def fetch_from_gdp(
     ssotoken: Optional[str] = Form(None),   # user can paste fresh token directly
 ):
     global _live_token, _live_token_synced_at
-    """Fetch data from GDP GraphQL API and render dashboard."""
+    """Fetch data from configured data source (BigQuery or GDP API) and render dashboard."""
+    
+    # ═══════════════════════════════════════════════════════════════════════════
+    # ROUTE 1: BigQuery (service account, no token needed)
+    # ═══════════════════════════════════════════════════════════════════════════
+    if DATA_SOURCE == "bigquery":
+        if not BQ_FETCH_AVAILABLE:
+            return HTMLResponse(
+                content=(
+                    '<div class="bg-red-50 border border-red-300 rounded-lg p-4 text-red-800">'
+                    '<strong>BigQuery not configured.</strong><br>'
+                    'Install: <code>uv pip install google-cloud-bigquery</code><br>'
+                    'Set <code>DATA_SOURCE=bigquery</code> and '
+                    '<code>GOOGLE_APPLICATION_CREDENTIALS=path/to/service-account.json</code> in .env'
+                    '</div>'
+                ),
+                status_code=503
+            )
+        
+        try:
+            logger.info(
+                f"BigQuery fetch: DC {dc_number}  {start_date} -> {end_date}  "
+                f"reason={miss_reason or '(all)'}  sub={miss_sub_reason or '(all)'}"
+            )
+            rows = await asyncio.to_thread(
+                fetch_all_pages_bq,
+                "",  # No token needed for BQ
+                start_date,
+                end_date,
+                dc_number,
+                miss_sub_reason or None,
+                miss_reason or None,
+            )
+            
+            if not rows:
+                return HTMLResponse(
+                    content=(
+                        '<div class="bg-yellow-50 border border-yellow-300 rounded-xl p-5 text-yellow-800">'
+                        f'<p class="font-bold text-base mb-2">No Records Found</p>'
+                        f'<p class="mb-3">DC <strong>{dc_number}</strong> returned zero records '
+                        f'from BigQuery between <strong>{start_date}</strong> and <strong>{end_date}</strong>.</p>'
+                        '<p class="font-semibold mb-1">Possible reasons:</p>'
+                        '<ul class="list-disc list-inside space-y-1 text-sm ml-2">'
+                        '<li>No misses matching these criteria</li>'
+                        '<li>Data not loaded yet (BQ tables update daily)</li>'
+                        '<li>Check AD group access: <code>gcp-sc-obsl-read</code></li>'
+                        '</ul>'
+                        '</div>'
+                    ),
+                    status_code=200
+                )
+            
+            df = rows_to_dataframe_bq(rows)
+            dashboard = data_processor.process_df_to_dashboard(
+                df,
+                ghd_type=ghd_type or None,
+                miss_reason=miss_reason or None,
+                miss_sub_reason=miss_sub_reason or None
+            )
+            
+            data = dashboard.model_dump()
+            data["data_source"] = "bigquery"
+            
+            logger.info(f"BigQuery fetch complete: {len(rows):,} rows, DC {dc_number}")
+            return templates.TemplateResponse(
+                request=request,
+                name="dashboard.html",
+                context={"data": data, "dc_number": dc_number}
+            )
+        
+        except Exception as exc:
+            logger.error(f"BigQuery fetch error: {exc}", exc_info=True)
+            error_msg = str(exc)
+            if "403" in error_msg or "permission" in error_msg.lower():
+                error_detail = (
+                    '<div class="bg-red-50 border-2 border-red-400 rounded-xl p-6 text-red-800">'
+                    '<p class="font-bold text-lg mb-2">BigQuery Access Denied (403)</p>'
+                    '<p class="mb-3">You don\'t have permission to query these tables.</p>'
+                    '<p class="font-semibold mb-1">Request access:</p>'
+                    '<ol class="list-decimal list-inside space-y-1 text-sm ml-2">'
+                    '<li>Go to <strong>ServiceNow</strong> or your access request portal</li>'
+                    '<li>Request AD group: <strong><code>gcp-sc-obsl-read</code></strong></li>'
+                    '<li>Justification: "Need OBSL RCA data for RDC operations dashboard"</li>'
+                    '<li>Wait for approval (usually 1-2 business days)</li>'
+                    '</ol>'
+                    '<p class="mt-3 text-sm">'
+                    'Reference: <a href="https://confluence.walmart.com/display/SUPPLYCH/OBSL+RCA+Consumption+Table" '
+                    'class="underline text-blue-700" target="_blank">OBSL RCA Docs</a>'
+                    '</p>'
+                    '</div>'
+                )
+            else:
+                error_detail = (
+                    f'<div class="bg-red-50 border border-red-300 rounded-lg p-4 text-red-800">'
+                    f'<strong>BigQuery error:</strong> {exc}</div>'
+                )
+            return HTMLResponse(content=error_detail, status_code=500)
+    
+    # ═══════════════════════════════════════════════════════════════════════════
+    # ROUTE 2: GDP GraphQL API (requires SSOTOKEN)
+    # ═══════════════════════════════════════════════════════════════════════════
     if not GDP_FETCH_AVAILABLE:
         return HTMLResponse(
             content='<div class="bg-yellow-50 border border-yellow-300 rounded-lg p-4 text-yellow-800">GDP direct fetch is not configured. Please upload a CSV file instead.</div>',
@@ -333,8 +444,9 @@ async def fetch_from_gdp(
 
         logger.info(f"GDP fetch complete: {len(rows):,} rows, DC {dc_number}")
         return templates.TemplateResponse(
-            "dashboard.html",
-            {"request": request, "data": data, "dc_number": dc_number}
+            request=request,
+            name="dashboard.html",
+            context={"data": data, "dc_number": dc_number}
         )
 
     except PermissionError as exc:
@@ -420,11 +532,23 @@ async def validate_csv_vs_gdp(
 @app.get("/api/health")
 async def health_check():
     """Health check endpoint."""
-    return {
+    health_info = {
         "status": "healthy",
-        "gdp_token_configured": bool(_get_gdp_token()),
-        "timestamp": datetime.now().isoformat()
+        "data_source": DATA_SOURCE,
+        "timestamp": datetime.now().isoformat(),
     }
+    
+    if DATA_SOURCE == "bigquery":
+        health_info["bq_available"] = BQ_FETCH_AVAILABLE
+        if BQ_FETCH_AVAILABLE:
+            creds_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+            health_info["bq_credentials_set"] = bool(creds_path)
+            health_info["bq_credentials_exist"] = Path(creds_path).exists() if creds_path else False
+    else:
+        health_info["gdp_available"] = GDP_FETCH_AVAILABLE
+        health_info["gdp_token_configured"] = bool(_get_gdp_token())
+    
+    return health_info
 
 
 @app.post("/export-html")
@@ -441,15 +565,16 @@ async def export_html(request: Request):
         dc_number  = payload.get("dc_number")  or "—"
         exported_at = datetime.now().strftime("%B %d, %Y  %I:%M %p")
 
-        html = templates.TemplateResponse(
-            "export.html",
-            {
-                "request":     request,
+        html_response = templates.TemplateResponse(
+            request=request,
+            name="export.html",
+            context={
                 "data":        data,
                 "dc_number":   dc_number,
                 "exported_at": exported_at,
             },
-        ).body.decode("utf-8")
+        )
+        html = html_response.body.decode("utf-8")
 
         html = minify_html.minify(
             html,

@@ -13,6 +13,13 @@ ENV/
 .env
 *.log
 
+# Secrets / Credentials (NEVER COMMIT!)
+.secrets/
+*service-account*.json
+*credentials*.json
+*.pem
+*.key
+
 # SQLite
 *.db
 *.sqlite
