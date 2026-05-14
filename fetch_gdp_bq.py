@@ -45,28 +45,41 @@ RCA_TABLE = f"{BQ_PROJECT}.us_supplychain_obsl_tables.obsl_rca_data"
 
 
 def get_bigquery_client() -> bigquery.Client:
-    """Initialize BigQuery client with service account credentials."""
+    """Initialize BigQuery client with service account or user credentials."""
+    from google.auth import default
+    import google.auth.exceptions
+    
     creds_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+    billing_project = os.getenv("BQ_BILLING_PROJECT", BQ_PROJECT)
     
-    if not creds_path:
-        raise ValueError(
-            "GOOGLE_APPLICATION_CREDENTIALS not set in .env file. "
-            "Set it to the path of your service account JSON key."
-        )
-    
-    if not Path(creds_path).exists():
-        raise FileNotFoundError(
-            f"Service account key not found: {creds_path}\n"
-            f"Download it from Google Cloud Console and save to this path."
-        )
-    
-    credentials = service_account.Credentials.from_service_account_file(
-        creds_path,
-        scopes=["https://www.googleapis.com/auth/bigquery.readonly"]
-    )
-    
-    # Use billing project for job creation (queries), but can access data from other projects
-    billing_project = os.getenv("BQ_BILLING_PROJECT", credentials.project_id or BQ_PROJECT)
+    # Check if we should use service account or application default credentials
+    if creds_path and Path(creds_path).exists():
+        # Try to detect if it's a service account or user credentials file
+        try:
+            import json
+            with open(creds_path, 'r') as f:
+                creds_data = json.load(f)
+            
+            # If it has 'client_email', it's a service account
+            if 'client_email' in creds_data:
+                # Service account authentication
+                credentials = service_account.Credentials.from_service_account_file(
+                    creds_path,
+                    scopes=["https://www.googleapis.com/auth/bigquery.readonly"]
+                )
+                print(f"[INFO] Using service account: {credentials.service_account_email}")
+            else:
+                # Application default credentials (user account)
+                credentials, _ = default(quota_project_id=billing_project)
+                print(f"[INFO] Using application default credentials (user account)")
+        except Exception as e:
+            # Fall back to application default credentials
+            print(f"[WARN] Could not parse credentials file, using application default: {e}")
+            credentials, _ = default(quota_project_id=billing_project)
+    else:
+        # No credentials file, use application default (gcloud auth)
+        print(f"[INFO] No credentials file, using application default (gcloud auth)")
+        credentials, _ = default(quota_project_id=billing_project)
     
     return bigquery.Client(
         credentials=credentials,
@@ -209,10 +222,10 @@ def fetch_from_bigquery(
     
     try:
         df = client.query(query).to_dataframe()
-        print(f"\n✅ Query complete: {len(df):,} rows returned")
+        print(f"\n[SUCCESS] Query complete: {len(df):,} rows returned")
         
         if len(df) == 0:
-            print("\n⚠️  No records found. This could mean:")
+            print("\n[WARNING] No records found. This could mean:")
             print("    - No data for this date range/DC")
             print("    - Filters are too restrictive")
             print("    - Data hasn't been loaded yet for recent dates")
@@ -220,7 +233,7 @@ def fetch_from_bigquery(
         return df
     
     except Exception as e:
-        print(f"\n❌ BigQuery error: {e}")
+        print(f"\n[ERROR] BigQuery error: {e}")
         raise
 
 
@@ -281,7 +294,7 @@ def main() -> None:
     )
     
     if len(df) == 0:
-        print("\n❌ No data returned. Exiting.")
+        print("\n[ERROR] No data returned. Exiting.")
         sys.exit(1)
     
     # Process with DataProcessor
@@ -315,7 +328,7 @@ def main() -> None:
         print("=" * 70)
     
     except ImportError:
-        print("\n⚠️  DataProcessor not available. Saving raw data only.")
+        print("\n[WARNING] DataProcessor not available. Saving raw data only.")
         output_path = Path(args.output.replace('.json', '_raw.csv'))
         df.to_csv(output_path, index=False)
         print(f"\n  Saved {len(df):,} rows to: {output_path}")
