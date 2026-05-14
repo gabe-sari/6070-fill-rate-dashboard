@@ -108,9 +108,9 @@ def build_query(
     """
     # Build WHERE conditions
     where_conditions = [
-        f"po.DC_NBR = {dc_number}",
+        f"rca.WHSE_NBR = {dc_number}",
         f"rca.REVIEW_DATE BETWEEN '{start_date}' AND '{end_date}'",
-        "po.receiving_timestamp IS NOT NULL",  # Only records that have timestamps
+        # Note: PO data might be NULL (LEFT JOIN), that's OK
     ]
     
     if miss_reason:
@@ -142,10 +142,10 @@ def build_query(
       rca.MISS_REASON as `Miss Reason`,
       rca.MISS_SUB_REASON as `Miss Sub Reason`,
       
-      -- Timestamps (convert to ISO format for compatibility)
-      PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.receiving_timestamp) as receiving_timestamp_parsed,
-      PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.del_gate_in_timestamp) as del_gate_in_timestamp_parsed,
-      PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.putaway_ts) as putaway_timestamp_parsed,
+      -- Timestamps (convert to ISO format for compatibility) - handle NULLs from LEFT JOIN
+      SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.receiving_timestamp) as receiving_timestamp_parsed,
+      SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.del_gate_in_timestamp) as del_gate_in_timestamp_parsed,
+      SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.putaway_ts) as putaway_timestamp_parsed,
       
       po.receiving_timestamp as `Receiving Timestamp`,
       po.del_gate_in_timestamp as `Del Gate In Timestamp`,
@@ -177,9 +177,9 @@ def build_query(
       po.PUTAWAY_IND as putaway_ind
       
     FROM 
-      `{PO_TABLE}` po
-    INNER JOIN 
       `{RCA_TABLE}` rca
+    LEFT JOIN 
+      `{PO_TABLE}` po
     ON 
       po.DC_NBR = rca.WHSE_NBR
       AND CAST(po.OMS_PO_NBR AS STRING) = rca.OMS_PO_NBR
