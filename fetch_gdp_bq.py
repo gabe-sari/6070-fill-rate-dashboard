@@ -40,7 +40,9 @@ except ImportError:
 # Table names
 BQ_PROJECT = os.getenv("BQ_PROJECT", "wmt-supply-chain-obsl")
 BQ_BILLING_PROJECT = os.getenv("BQ_BILLING_PROJECT", BQ_PROJECT)  # Fall back to data project if not set
-PO_TABLE = f"{BQ_PROJECT}.us_supplychain_obsl_it_tables.obsl_po_data"
+
+# Use intermediate_time_level table - has 2026 timestamp data!
+PO_TABLE = f"{BQ_PROJECT}.us_supplychain_obsl_it_tables.obsl_po_data_intermediate_time_level"
 RCA_TABLE = f"{BQ_PROJECT}.us_supplychain_obsl_tables.obsl_rca_data"
 
 
@@ -142,10 +144,10 @@ def build_query(
       rca.MISS_REASON as `Miss Reason`,
       rca.MISS_SUB_REASON as `Miss Sub Reason`,
       
-      -- Timestamps (convert to ISO format for compatibility) - handle NULLs from LEFT JOIN
-      SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.receiving_timestamp) as receiving_timestamp_parsed,
-      SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.del_gate_in_timestamp) as del_gate_in_timestamp_parsed,
-      SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.putaway_ts) as putaway_timestamp_parsed,
+      -- Timestamps (ISO format from intermediate_time_level table)
+      CAST(po.receiving_timestamp AS TIMESTAMP) as receiving_timestamp_parsed,
+      CAST(po.del_gate_in_timestamp AS TIMESTAMP) as del_gate_in_timestamp_parsed,
+      CAST(po.putaway_ts AS TIMESTAMP) as putaway_timestamp_parsed,
       
       po.receiving_timestamp as `Receiving Timestamp`,
       po.del_gate_in_timestamp as `Del Gate In Timestamp`,
@@ -172,13 +174,12 @@ def build_query(
       
       -- Additional fields
       rca.VENDOR as vendor_name,
-      rca.DEPT_DESC as department,
-      po.UNLOAD_SLA_IND as unload_sla_ind,
-      po.PUTAWAY_IND as putaway_ind
+      rca.DEPT_DESC as department
+      -- Note: UNLOAD_SLA_IND and PUTAWAY_IND not in intermediate_time_level table
       
     FROM 
       `{RCA_TABLE}` rca
-    LEFT JOIN 
+    INNER JOIN 
       `{PO_TABLE}` po
     ON 
       po.DC_NBR = rca.WHSE_NBR
