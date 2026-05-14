@@ -144,10 +144,22 @@ def build_query(
       rca.MISS_REASON as `Miss Reason`,
       rca.MISS_SUB_REASON as `Miss Sub Reason`,
       
-      -- Timestamps (ISO format from intermediate_time_level table)
-      CAST(po.receiving_timestamp AS TIMESTAMP) as receiving_timestamp_parsed,
-      CAST(po.del_gate_in_timestamp AS TIMESTAMP) as del_gate_in_timestamp_parsed,
-      CAST(po.putaway_ts AS TIMESTAMP) as putaway_timestamp_parsed,
+      -- Timestamps (handle multiple formats in intermediate_time_level table)
+      COALESCE(
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', po.receiving_timestamp),
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.receiving_timestamp),
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', po.receiving_timestamp)
+      ) as receiving_timestamp_parsed,
+      COALESCE(
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', po.del_gate_in_timestamp),
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.del_gate_in_timestamp),
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', po.del_gate_in_timestamp)
+      ) as del_gate_in_timestamp_parsed,
+      COALESCE(
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', po.putaway_ts),
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.putaway_ts),
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', po.putaway_ts)
+      ) as putaway_timestamp_parsed,
       
       po.receiving_timestamp as `Receiving Timestamp`,
       po.del_gate_in_timestamp as `Del Gate In Timestamp`,
