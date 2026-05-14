@@ -41,7 +41,10 @@ except ImportError:
 BQ_PROJECT = os.getenv("BQ_PROJECT", "wmt-supply-chain-obsl")
 BQ_BILLING_PROJECT = os.getenv("BQ_BILLING_PROJECT", BQ_PROJECT)  # Fall back to data project if not set
 
-# Use intermediate_time_level table - has 2026 timestamp data!
+# Use the detailed historical table with ALL fields including JSON!
+RCA_ALL_CHANNELS_HIST = f"{BQ_PROJECT}.us_supplychain_obsl_tables.obsl-rca-all-channels-hist"
+
+# Legacy tables (for reference)
 PO_TABLE = f"{BQ_PROJECT}.us_supplychain_obsl_it_tables.obsl_po_data_intermediate_time_level"
 RCA_TABLE = f"{BQ_PROJECT}.us_supplychain_obsl_tables.obsl_rca_data"
 
@@ -96,12 +99,14 @@ def build_query(
     miss_reason: Optional[str] = None,
     miss_sub_reason: Optional[str] = None,
 ) -> str:
-    """Build SQL query to join OBSL PO data with RCA data.
+    """Build SQL query using the comprehensive obsl-rca-all-channels-hist table.
+    
+    This table has EVERYTHING: RCA data + PO data + JSON fields + TUP data!
     
     Args:
         start_date: YYYY-MM-DD
         end_date: YYYY-MM-DD
-        dc_number: DC nu.g., 6070)
+        dc_number: DC number (e.g., 6070)
         miss_reason: Optional filter (e.g., "RECEIPT TIMING")
         miss_sub_reason: Optional filter (e.g., "PUTAWAY SLA")
     
@@ -110,136 +115,177 @@ def build_query(
     """
     # Build WHERE conditions
     where_conditions = [
-        f"rca.WHSE_NBR = {dc_number}",
-        f"rca.REVIEW_DATE BETWEEN '{start_date}' AND '{end_date}'",
-        # Note: PO data might be NULL (LEFT JOIN), that's OK
+        f"WHSE_NBR = {dc_number}",
+        f"REVIEW_DATE BETWEEN '{start_date}' AND '{end_date}'",
     ]
     
     if miss_reason:
-        where_conditions.append(f"rca.MISS_REASON = '{miss_reason}'")
+        where_conditions.append(f"miss_reason = '{miss_reason}'")
     
     if miss_sub_reason:
-        where_conditions.append(f"rca.MISS_SUB_REASON = '{miss_sub_reason}'")
+        where_conditions.append(f"miss_sub_reason = '{miss_sub_reason}'")
     
     where_clause = " AND ".join(where_conditions)
     
-    # Map BQ columns to GDP API column names (for compatibility with DataProcessor)
+    # Query the all-in-one table with ALL GDP fields!
     query = f"""
     SELECT 
       -- Identifiers
-      rca.REVIEW_DATE as `Review Date`,
-      rca.WM_WEEK as `Walmart Week`,
-      CAST(rca.ITEM_NBR AS STRING) as `Item Number`,
-      rca.ITEM_DESC as `Item Description`,
-      CAST(rca.WHSE_NBR AS STRING) as `DC Number`,
-      po.DC_NBR as dc_number_int,
+      REVIEW_DATE as `Review Date`,
+      WM_WEEK as `Walmart Week`,
+      CAST(ITEM_NBR AS STRING) as `Item Number`,
+      ITEM_DESC as `Item Description`,
+      CAST(WHSE_NBR AS STRING) as `DC Number`,
+      WHSE_NBR as dc_number_int,
+      STORE_NBR as `Store Number`,
       
       -- Order/Delivery Info
-      rca.OMS_PO_NBR as `OMS PO Number`,
-      po.XREF_PO_NBR as `XREF PO Number`,
-      CAST(po.DELIVERY_TYPE_CODE AS STRING) as `Delivery Type Code`,
+      OMS_PO_NBR as `OMS PO Number`,
+      XREF_PO_NBR as `XREF PO Number`,
+      DELIVERY_TYPE_CODE as `Delivery Type Code`,
+      LOAD_ID as `Load ID`,
       
-      -- Miss Categorization
-      rca.MISS_GROUP as `Miss Group`,
-      rca.MISS_REASON as `Miss Reason`,
-      rca.MISS_SUB_REASON as `Miss Sub Reason`,
+      -- Miss Categorization (note: lowercase in this table!)
+      MISS_GROUP as `Miss Group`,
+      miss_reason as `Miss Reason`,
+      miss_sub_reason as `Miss Sub Reason`,
       
-      -- Timestamps (handle multiple formats in intermediate_time_level table)
+      -- 🎉 THE MISSING FIELDS - JSON DATA!
+      shipment_json as `Shipment JSON`,
+      receiving_json as `Receiving JSON`,
+      
+      -- 🎉 TUP DATA!
+      TUP_SNAPSHOT_TS as `Tup Snapshot Ts`,
+      TUP_PRIORITY_TYPE as `TUP Priority Type`,
+      TUP_TYPE as `TUP Type`,
+      
+      -- Timestamps (handle multiple formats)
       COALESCE(
-        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', po.receiving_timestamp),
-        SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.receiving_timestamp),
-        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', po.receiving_timestamp)
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', receiving_timestamp),
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', receiving_timestamp),
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', receiving_timestamp)
       ) as receiving_timestamp_parsed,
       COALESCE(
-        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', po.del_gate_in_timestamp),
-        SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.del_gate_in_timestamp),
-        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', po.del_gate_in_timestamp)
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', del_gate_in_timestamp),
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', del_gate_in_timestamp),
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', del_gate_in_timestamp)
       ) as del_gate_in_timestamp_parsed,
       COALESCE(
-        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', po.putaway_ts),
-        SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.putaway_ts),
-        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', po.putaway_ts)
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', putaway_ts),
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', putaway_ts),
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', putaway_ts)
       ) as putaway_timestamp_parsed,
+      COALESCE(
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', TUP_SNAPSHOT_TS),
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', TUP_SNAPSHOT_TS),
+        SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', TUP_SNAPSHOT_TS)
+      ) as tup_snapshot_parsed,
       
-      po.receiving_timestamp as `Receiving Timestamp`,
-      po.del_gate_in_timestamp as `Del Gate In Timestamp`,
-      po.putaway_ts as `Putaway Timestamp`,
+      receiving_timestamp as `Receiving Timestamp`,
+      del_gate_in_timestamp as `Del Gate In Timestamp`,
+      putaway_ts as `Putaway Timestamp`,
+      UNLOAD_TS as `Unload Timestamp`,
       
-      -- Calculated Hours (GDP-style metrics)
+      -- 🎯 Calculated Hours (GDP-style metrics)
+      -- GATE → RCV
       TIMESTAMP_DIFF(
         COALESCE(
-          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', po.receiving_timestamp),
-          SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.receiving_timestamp),
-          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', po.receiving_timestamp)
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', receiving_timestamp),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', receiving_timestamp),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', receiving_timestamp)
         ),
         COALESCE(
-          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', po.del_gate_in_timestamp),
-          SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.del_gate_in_timestamp),
-          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', po.del_gate_in_timestamp)
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', del_gate_in_timestamp),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', del_gate_in_timestamp),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', del_gate_in_timestamp)
         ),
         HOUR
       ) as gate_to_rcv_hours,
       
+      -- RCV → PUT
       TIMESTAMP_DIFF(
         COALESCE(
-          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', po.putaway_ts),
-          SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.putaway_ts),
-          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', po.putaway_ts)
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', putaway_ts),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', putaway_ts),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', putaway_ts)
         ),
         COALESCE(
-          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', po.receiving_timestamp),
-          SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.receiving_timestamp),
-          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', po.receiving_timestamp)
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', receiving_timestamp),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', receiving_timestamp),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', receiving_timestamp)
         ),
         HOUR
       ) as rcv_to_put_hours,
       
-      -- SLA Flags and Indicators
-      po.UNLOAD_SLA_IND_TEMP as unload_sla_ind,
-      po.PUTAWAY_IND_TEMP as putaway_sla_ind,
-      po.ON_TIME_IND_IT as on_time_ind,
-      po.IN_FULL_IND_IT as in_full_ind,
+      -- 🎉 GATE → TUP (NEW!)
+      TIMESTAMP_DIFF(
+        COALESCE(
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', TUP_SNAPSHOT_TS),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', TUP_SNAPSHOT_TS),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', TUP_SNAPSHOT_TS)
+        ),
+        COALESCE(
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', del_gate_in_timestamp),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', del_gate_in_timestamp),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', del_gate_in_timestamp)
+        ),
+        HOUR
+      ) as gate_to_tup_hours,
       
-      -- GLS Pallet Tag (978/979 numbers)
-      po.rcv_unit_tag_id as gls_pallet_tag,
+      -- 🎉 TUP → RCV (NEW!)
+      TIMESTAMP_DIFF(
+        COALESCE(
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', receiving_timestamp),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', receiving_timestamp),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', receiving_timestamp)
+        ),
+        COALESCE(
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', TUP_SNAPSHOT_TS),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', TUP_SNAPSHOT_TS),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', TUP_SNAPSHOT_TS)
+        ),
+        HOUR
+      ) as tup_to_rcv_hours,
+      
+      -- Shipment tracking
+      SHIP_UNIT_STATUS as `Ship Unit Status`,
       
       -- Quantities
-      rca.TTL_NEED as `TTL Need`,
-      rca.SYS_NEED as `SYS Need`,
-      rca.STR_NEED as `STR Need`,
-      rca.BYR_NEED as `BYR Need`,
-      rca.TTL_OUT as `TTL Out`,
-      rca.TTL_SHIP as `TTL Ship`,
-      rca.TTL_MISSED_CASES as `OBSL Miss`,
-      rca.CAPPED as `Capped`,
-      po.receiving_qty as receiving_qty,
-      po.putaway_qty as putaway_qty,
+      TTL_NEED as `TTL Need`,
+      SYS_NEED as `SYS Need`,
+      STR_NEED as `STR Need`,
+      BYR_NEED as `BYR Need`,
+      TTL_OUT as `TTL Out`,
+      TTL_SHIP as `TTL Ship`,
+      OBSL_MISS_WHPK as `OBSL Miss`,
+      capped as `Capped`,
       
       -- Metadata
-      rca.CHANNEL as `Channel`,
-      rca.DC_NETWORK as `DC Network`,
-      rca.DC_REGION as `DC Region`,
-      rca.MABD_DATE as `MABD Date`,
-      po.must_arrive_dt as must_arrive_date,
+      CHANNEL as `Channel`,
+      DC_NETWORK as `DC Network`,
+      DC_REGION as `DC Region`,
+      MABD_DATE as `MABD Date`,
+      LBL_DT as `Label Date`,
       
       -- Additional fields
-      rca.VENDOR as vendor_name,
-      rca.DEPT_DESC as department
-      -- Note: UNLOAD_SLA_IND and PUTAWAY_IND not in intermediate_time_level table
+      VENDOR as vendor_name,
+      DEPT_DESC as department,
+      PACK_TYPE as `Pack Type`,
+      CONVEYABLE_IND as `Conveyable Indicator`,
+      
+      -- SLA and OTIF indicators
+      ON_TIME_IND as on_time_ind,
+      IN_FULL_IND as in_full_ind,
+      RECV_IND as recv_ind,
+      OTIF_MISS_IND as otif_miss_ind
       
     FROM 
-      `{RCA_TABLE}` rca
-    INNER JOIN 
-      `{PO_TABLE}` po
-    ON 
-      po.DC_NBR = rca.WHSE_NBR
-      AND CAST(po.OMS_PO_NBR AS STRING) = rca.OMS_PO_NBR
-      AND po.prime_xref_item_nbr = rca.ITEM_NBR
+      `{RCA_ALL_CHANNELS_HIST}`
     WHERE 
       {where_clause}
     ORDER BY 
-      rca.REVIEW_DATE DESC,
-      po.receiving_timestamp DESC
+      REVIEW_DATE DESC,
+      receiving_timestamp DESC
     """
     
     return query
@@ -268,8 +314,8 @@ def fetch_from_bigquery(
     query = build_query(start_date, end_date, dc_number, miss_reason, miss_sub_reason)
     
     print("\nExecuting query...")
-    print(f"Tables: {PO_TABLE}")
-    print(f"        {RCA_TABLE}")
+    print(f"Table: {RCA_ALL_CHANNELS_HIST}")
+    print("       (ALL-IN-ONE table with RCA + PO + JSON + TUP data!)")
     
     try:
         df = client.query(query).to_dataframe()
