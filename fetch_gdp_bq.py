@@ -165,6 +165,44 @@ def build_query(
       po.del_gate_in_timestamp as `Del Gate In Timestamp`,
       po.putaway_ts as `Putaway Timestamp`,
       
+      -- Calculated Hours (GDP-style metrics)
+      TIMESTAMP_DIFF(
+        COALESCE(
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', po.receiving_timestamp),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.receiving_timestamp),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', po.receiving_timestamp)
+        ),
+        COALESCE(
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', po.del_gate_in_timestamp),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.del_gate_in_timestamp),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', po.del_gate_in_timestamp)
+        ),
+        HOUR
+      ) as gate_to_rcv_hours,
+      
+      TIMESTAMP_DIFF(
+        COALESCE(
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', po.putaway_ts),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.putaway_ts),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', po.putaway_ts)
+        ),
+        COALESCE(
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%S', po.receiving_timestamp),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', po.receiving_timestamp),
+          SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M', po.receiving_timestamp)
+        ),
+        HOUR
+      ) as rcv_to_put_hours,
+      
+      -- SLA Flags and Indicators
+      po.UNLOAD_SLA_IND_TEMP as unload_sla_ind,
+      po.PUTAWAY_IND_TEMP as putaway_sla_ind,
+      po.ON_TIME_IND_IT as on_time_ind,
+      po.IN_FULL_IND_IT as in_full_ind,
+      
+      -- GLS Pallet Tag (978/979 numbers)
+      po.rcv_unit_tag_id as gls_pallet_tag,
+      
       -- Quantities
       rca.TTL_NEED as `TTL Need`,
       rca.SYS_NEED as `SYS Need`,
