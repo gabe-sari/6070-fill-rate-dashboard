@@ -262,6 +262,113 @@ function buildItemTableSection(sortedRecs, page) {
     ${paging}`;
 }
 
+/** Build GLS Pallet Timeline from shipment_json field (if available). */
+function buildShipmentTimeline(sortedRecs) {
+    // Collect all shipment JSON from records that have it
+    const allEvents = [];
+    const seenPallets = new Set();
+    
+    for (const r of sortedRecs) {
+        if (!r.shipment_json) continue;
+        
+        try {
+            const events = JSON.parse(r.shipment_json);
+            if (Array.isArray(events)) {
+                events.forEach(e => {
+                    allEvents.push({
+                        ...e,
+                        _store: r.store_number,
+                        _review_date: r.review_date
+                    });
+                    if (e.SHIP_UNIT_NBR) seenPallets.add(e.SHIP_UNIT_NBR);
+                });
+            }
+        } catch (e) {
+            console.warn('Failed to parse shipment_json:', e);
+        }
+    }
+    
+    if (allEvents.length === 0) return '';
+    
+    // Sort by event timestamp (newest first)
+    allEvents.sort((a, b) => {
+        const ta = a.EVENT_TIMESTAMP || a.LABEL_TIMESTAMP || '';
+        const tb = b.EVENT_TIMESTAMP || b.LABEL_TIMESTAMP || '';
+        return tb.localeCompare(ta);
+    });
+    
+    // Function name mapping (based on GLS function IDs)
+    const funcName = (id) => {
+        const names = {
+            '101': 'Label Created',
+            '246': 'Pallet Scanned',
+            '247': 'Receiving',
+            '248': 'Put-to-Loc',
+            '249': 'Pick',
+        };
+        return names[id] || `Function ${id}`;
+    };
+    
+    const palletList = Array.from(seenPallets).map(p => 
+        `<code style="font-family:monospace;background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:11px">${esc(p)}</code>`
+    ).join(' ');
+    
+    const eventRows = allEvents.slice(0, 20).map((e, i) => {
+        const funcId = e.FUNCTION_ID || '?';
+        const funcLabel = funcName(funcId);
+        const pallet = e.SHIP_UNIT_NBR || 'N/A';
+        const eventTime = e.EVENT_TIMESTAMP ? new Date(e.EVENT_TIMESTAMP).toLocaleString() : 'N/A';
+        const labelTime = e.LABEL_TIMESTAMP ? new Date(e.LABEL_TIMESTAMP).toLocaleString() : 'N/A';
+        const pickType = e.PICK_TYPE_CODE || '—';
+        
+        return `
+        <tr style="border-bottom:1px solid #f3f4f6">
+            <td style="padding:7px 10px;font-size:11px;color:#6b7280">${i+1}</td>
+            <td style="padding:7px 10px;font-size:12px;font-weight:700;color:#0053e2;font-family:monospace">${esc(pallet)}</td>
+            <td style="padding:7px 10px;font-size:11px;color:#374151">
+                <span style="background:#eff6ff;color:#1e40af;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700">${funcLabel}</span>
+            </td>
+            <td style="padding:7px 10px;font-size:11px;color:#6b7280;white-space:nowrap">${eventTime}</td>
+            <td style="padding:7px 10px;font-size:11px;color:#6b7280;white-space:nowrap">${labelTime}</td>
+            <td style="padding:7px 10px;font-size:11px;color:#6b7280">${esc(pickType)}</td>
+        </tr>`;
+    }).join('');
+    
+    const moreMsg = allEvents.length > 20 
+        ? `<p style="font-size:11px;color:#6b7280;margin:8px 0 0;padding:8px;background:#f9fafb;border-radius:6px;text-align:center">
+            ...and ${allEvents.length - 20} more events (showing most recent 20)
+           </p>` 
+        : '';
+    
+    return `
+    <div style="margin-bottom:20px;padding:16px;background:#fafbfc;border-radius:10px;border:1px solid #e5e7eb">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+            <span style="font-size:18px">📦</span>
+            <h3 style="margin:0;font-size:14px;font-weight:800;color:#111827">GLS Pallet Shipment Events</h3>
+            <span style="font-size:11px;color:#6b7280">(from BigQuery shipment_json)</span>
+        </div>
+        <p style="font-size:12px;color:#374151;margin:0 0 10px">
+            <strong>${allEvents.length} total events</strong> across ${seenPallets.size} pallet(s): ${palletList}
+        </p>
+        <div style="overflow-x:auto;border-radius:8px;border:1px solid #e5e7eb;background:#fff">
+            <table style="width:100%;border-collapse:collapse;font-family:inherit">
+                <thead>
+                    <tr style="background:#f9fafb;border-bottom:2px solid #e5e7eb">
+                        <th style="padding:8px 10px;text-align:left;font-size:10px;font-weight:700;color:#6b7280;text-transform:uppercase">#</th>
+                        <th style="padding:8px 10px;text-align:left;font-size:10px;font-weight:700;color:#6b7280;text-transform:uppercase">GLS Pallet</th>
+                        <th style="padding:8px 10px;text-align:left;font-size:10px;font-weight:700;color:#6b7280;text-transform:uppercase">Event Type</th>
+                        <th style="padding:8px 10px;text-align:left;font-size:10px;font-weight:700;color:#6b7280;text-transform:uppercase">Event Time</th>
+                        <th style="padding:8px 10px;text-align:left;font-size:10px;font-weight:700;color:#6b7280;text-transform:uppercase">Label Time</th>
+                        <th style="padding:8px 10px;text-align:left;font-size:10px;font-weight:700;color:#6b7280;text-transform:uppercase">Pick Type</th>
+                    </tr>
+                </thead>
+                <tbody>${eventRows}</tbody>
+            </table>
+        </div>
+        ${moreMsg}
+    </div>`;
+}
+
 function buildModalBody(sortedRecs, page) {
     const first  = sortedRecs[0];
     const dates  = [...new Set(sortedRecs.map(r => r.review_date).filter(Boolean))].sort();
@@ -419,7 +526,7 @@ function buildModalBody(sortedRecs, page) {
         </div>`;
     }
 
-    return meta + stats + sla + table + glsSection;
+    return meta + stats + buildShipmentTimeline(sortedRecs) + sla + table + glsSection;
 }
 
 // Expose modal functions globally for onclick handlers in rendered HTML
