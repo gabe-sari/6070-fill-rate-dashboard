@@ -60,6 +60,10 @@ class FillRateRecord(BaseModel):
     tup_to_received_hours: Optional[float] = None  # hours: TUP declaration → unload
     # None=no TUP declared, True=declared within 48h SLA, False=declared after 48h
     tup_declared_within_sla: Optional[bool] = None
+    
+    # JSON fields - GLS Pallet History and Receiving Details
+    shipment_json: Optional[str] = None    # GLS pallet event history (ship unit tracking)
+    receiving_json: Optional[str] = None   # Receiving details and extract IDs
 
 
 class SLASummary(BaseModel):

@@ -235,6 +235,9 @@ class SLACalculator:
             gate_to_tup_hours=gate_to_tup_hours,
             tup_to_received_hours=tup_to_received_hours,
             tup_declared_within_sla=tup_declared_within_sla,
+            # JSON fields - GLS Pallet History and Receiving Details
+            shipment_json=clean_value(row.get("Shipment JSON")),
+            receiving_json=clean_value(row.get("Receiving JSON")),
         )
     
     def calculate_summary(
