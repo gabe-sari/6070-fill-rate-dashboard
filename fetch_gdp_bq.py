@@ -283,9 +283,11 @@ def build_query(
       `{RCA_ALL_CHANNELS_HIST}`
     WHERE 
       {where_clause}
+      AND OBSL_MISS_IND = 1  -- Only OBSL miss records (matches GDP filter)
     ORDER BY 
       REVIEW_DATE DESC,
       receiving_timestamp DESC
+    -- LIMIT 10000  -- Uncomment for testing large queries
     """
     
     return query
