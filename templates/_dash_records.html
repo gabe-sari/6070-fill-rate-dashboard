@@ -252,7 +252,6 @@ function renderTableBody() {
         <td class="px-3 py-2 whitespace-nowrap text-xs">${esc(r.tup_snapshot_ts ?? '\u2014')}</td>
         <td class="px-3 py-2 text-right text-xs ${r.gate_to_tup_hours != null && r.gate_to_tup_hours > 48 ? 'text-orange-600 font-semibold' : ''}">${F1(r.gate_to_tup_hours)}</td>
         <td class="px-3 py-2 text-right text-xs ${r.tup_to_received_hours != null && r.tup_to_received_hours > 48 ? 'text-red-600 font-semibold' : ''}">${F1(r.tup_to_received_hours)}</td>
-        <td class="px-3 py-2 whitespace-nowrap">${trailerCell(r)}</td>
     </tr>`).join('');
     updateSortIndicators();
     renderPagination(total, pages, start);
