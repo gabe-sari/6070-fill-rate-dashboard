@@ -219,8 +219,10 @@
                         <label class="block text-sm font-semibold text-wgray-160 mb-1">Miss Reason</label>
                         <select id="f-reason" onchange="updateSubReasons()" class="w-full px-3 py-2 border border-wgray-50 rounded-lg">
                             <option value="">All Reasons</option>
-                            <option value="DC">DC OPS</option>
-                            <option value="RDC WORKLOAD NOT COMPLETE">RDC Workload Not Complete</option>
+                            <option value="DC OPS">DC Ops</option>
+                            <option value="OUTBOUND CAPACITY">Outbound Capacity</option>
+                            <option value="RDC WORKLOAD NOT COMPLETE">Rdc Workload Not Complete</option>
+                            <option value="RECEIPT CAPACITY">Receipt Capacity</option>
                             <option value="RECEIPT TIMING">Receipt Timing</option>
                         </select>
                     </div>
@@ -229,19 +231,38 @@
                             <span id="sub-perf-badge" class="hidden ml-1 text-xs font-normal text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">large dataset</span>
                         </label>
                         <select id="f-subreason" onchange="checkSubReasonSize()" class="w-full px-3 py-2 border border-wgray-50 rounded-lg">
-                            <option value="">All Sub Reasons — slow for GDP</option>
-                            <optgroup label="─── DC OPS ───">
-                                <option value="FROZEN SLOT">Frozen Slot</option>
-                                <option value="RDC VOIDS">RDC Voids</option>
-                                <option value="DC OPS">DC OPS (other)</option>
+                            <option value="">All Sub Reasons</option>
+                            <optgroup label="─── DC Ops ───">
+                                <option value="DC OPS - STAPLE">DC Ops - Staple</option>
+                                <option value="DC OPS - ASSEMBLY">DC Ops - Assembly</option>
+                                <option value="SCRATCHES">Scratches</option>
+                                <option value="GDC OUTS">Gdc Outs</option>
+                                <option value="RDC VOIDS">Rdc Voids</option>
+                                <option value="FROZEN SLOT - SYM">Frozen Slot - Sym</option>
+                                <option value="DC OUTS">DC Outs</option>
+                                <option value="QUANTITY CUTS">Quantity Cuts</option>
+                                <option value="TRUE OUTS">True Outs</option>
+                                <option value="FROZEN SLOT - HO">Frozen Slot - Ho</option>
+                                <option value="FROZEN SLOT - DC">Frozen Slot - DC</option>
                             </optgroup>
-                            <optgroup label="─── RDC Workload ───">
-                                <option value="RDC WORKLOAD NOT COMPLETE">RDC Workload Not Complete</option>
+                            <optgroup label="─── Outbound Capacity ───">
+                                <option value="SHAVING - USER DELETES">Shaving - User Deletes</option>
+                                <option value="SHAVING">Shaving</option>
+                                <option value="CAPPING - DC CONTROLLABLE">Capping - DC Controllable</option>
+                                <option value="SHAVING - AUTO DELETES">Shaving - Auto Deletes</option>
+                            </optgroup>
+                            <optgroup label="─── Rdc Workload Not Complete ───">
+                                <option value="RDC WORKLOAD NOT COMPLETE">Rdc Workload Not Complete</option>
+                            </optgroup>
+                            <optgroup label="─── Receipt Capacity ───">
+                                <option value="RECEIPT CAPACITY">Receipt Capacity</option>
                             </optgroup>
                             <optgroup label="─── Receipt Timing ───">
-                                <option value="PUTAWAY SLA">Putaway SLA</option>
                                 <option value="UNLOAD SLA DROP">Unload SLA Drop</option>
                                 <option value="UNLOAD SLA LIVE">Unload SLA Live</option>
+                                <option value="PUTAWAY SLA">Putaway SLA</option>
+                                <option value="RECEIPT TIMING">Receipt Timing</option>
+                                <option value="UNLOAD SLA">Unload SLA</option>
                             </optgroup>
                         </select>
                         <p id="sub-perf-note" class="hidden text-xs text-amber-700 mt-1">
