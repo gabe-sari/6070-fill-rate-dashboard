@@ -160,7 +160,7 @@ const COLS = [
     { key:'tup_snapshot_ts',            label:'TUP Declared',   type:'str' },
     { key:'gate_to_tup_hours',          label:'Gate\u2192TUP (h)',type:'num' },
     { key:'tup_to_received_hours',      label:'TUP\u2192Rcv (h)', type:'num' },
-    { key:'trailer',                    label:'Trailer(s)',     type:'str' },
+
 ];
 
 // ── Sort + filter state ───────────────────────────────────────────────────
@@ -195,19 +195,7 @@ function tupBadge(within) {
     return '<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 text-gray-500">No TUP</span>';
 }
 
-/** Render the Trailer ID cell for a grouped record row. */
-function trailerCell(r) {
-    const ids      = r.delivery_ids || [];
-    const trailers = [...new Set(ids.map(id => trailerMap[id]).filter(Boolean))];
-    if (trailers.length) {
-        return trailers
-            .map(t => '<span class="inline-block bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded text-xs font-mono">' + esc(t) + '</span>')
-            .join(' ');
-    }
-    return trailerLookupDone
-        ? '<span class="text-gray-400">&mdash;</span>'
-        : '<span class="text-gray-300 text-xs italic">click Lookup</span>';
-}
+
 
 function sortedRecords() {
     const col   = COLS.find(c => c.key === sortCol);
