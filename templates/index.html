@@ -170,7 +170,10 @@
                             </button>
                         </div>
                     </form>
-                    <p class="text-xs text-wgray-100 mt-2">Large date ranges may take ~30 s to load.</p>
+                    <p class="text-xs text-wgray-100 mt-2">
+                        ⚠️ Large queries (full week, all reasons) take 3-7 minutes.<br>
+                        🚀 <strong>Tip:</strong> Use filters below to speed up query time!
+                    </p>
                 </div>
 
 
@@ -278,7 +281,7 @@
             <div class="bg-white rounded-2xl p-10 text-center shadow-2xl">
                 <div class="spin w-14 h-14 border-4 border-wgray-50 border-t-wblue-100 rounded-full mx-auto mb-4"></div>
                 <p class="text-wgray-160 font-bold text-lg" id="loading-msg">Fetching data&hellip;</p>
-                <p class="text-wgray-100 text-sm mt-1">This may take ~30 seconds for a full week</p>
+                <p class="text-wgray-100 text-sm mt-1">BigQuery queries take 3-7 minutes for a full week. Please wait...</p>
             </div>
         </div>
 
@@ -406,7 +409,7 @@
         const filters = getFilters();
         Object.entries(filters).forEach(([k, v]) => fd.set(k, v));
 
-        setLoading(true, 'Fetching data from BigQuery\u2026');
+        setLoading(true, 'Fetching data from BigQuery\u2026 (this takes 3-7 minutes for large queries)');
         try {
             const resp = await fetch('/api/fetch-gdp', { method: 'POST', body: fd });
             const html = await resp.text();

@@ -311,6 +311,8 @@ def fetch_from_bigquery(
     if miss_sub_reason:
         print(f"  Filter: miss_sub_reason = {miss_sub_reason}")
     print("=" * 70)
+    print("⏳ NOTE: Large queries may take 3-7 minutes. Use filters to speed up!")
+    print("=" * 70)
     
     client = get_bigquery_client()
     query = build_query(start_date, end_date, dc_number, miss_reason, miss_sub_reason)
@@ -320,7 +322,16 @@ def fetch_from_bigquery(
     print("       (ALL-IN-ONE table with RCA + PO + JSON + TUP data!)")
     
     try:
-        df = client.query(query).to_dataframe()
+        # Add query job config for better control
+        from google.cloud import bigquery as bq_module
+        job_config = bq_module.QueryJobConfig(
+            use_query_cache=True,  # Enable caching
+            use_legacy_sql=False,
+        )
+        
+        query_job = client.query(query, job_config=job_config)
+        print("\n⏳ Query running... (this may take several minutes for large datasets)")
+        df = query_job.to_dataframe()
         print(f"\n[SUCCESS] Query complete: {len(df):,} rows returned")
         
         if len(df) == 0:
