@@ -170,6 +170,7 @@ let sortCol         = 'obsl_miss', sortDir = 'desc';
 let tupFilter       = 'all'; // 'all' | 'within' | 'late' | 'none'
 let channelFilter   = 'all'; // 'all' | 'Assembly' | 'Staple'
 let subReasonFilter = 'all'; // 'all' | any miss_sub_reason value
+let itemSearchTerm  = '';    // free-text Item # search
 
 // Build unique sub-reason list for dropdown
 const SUB_REASONS = ['all', ...[
@@ -185,6 +186,7 @@ function applyFilters(rows) {
         }
         if (channelFilter !== 'all' && (r.channel || '') !== channelFilter) return false;
         if (subReasonFilter !== 'all' && (r.miss_sub_reason || '') !== subReasonFilter) return false;
+        if (itemSearchTerm && !String(r.item_number ?? '').toLowerCase().includes(itemSearchTerm)) return false;
         return true;
     });
 }
@@ -405,6 +407,14 @@ function buildRecordsTab() {
         </button>
     </div>
     <div class="flex flex-wrap gap-3 mb-4 items-end">
+        <!-- Item # search box -->
+        <div class="flex flex-col gap-1">
+            <label class="text-xs font-bold text-gray-500 uppercase tracking-wide">Search Item #</label>
+            <input id="item-search-input" type="text" inputmode="numeric" placeholder="e.g. 550123456"
+                value="${esc(itemSearchTerm)}"
+                class="border border-gray-300 rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-700 w-40
+                       bg-white focus:outline-none focus:ring-2 focus:ring-blue-400" />
+        </div>
         <!-- Miss Sub Reason dropdown -->
         <div class="flex flex-col gap-1">
             <label class="text-xs font-bold text-gray-500 uppercase tracking-wide">Miss Sub Reason</label>

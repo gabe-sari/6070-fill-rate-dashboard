@@ -399,6 +399,19 @@ document.querySelectorAll('[data-sort-col]').forEach(th => {
     th.addEventListener('click', () => handleSort(th.dataset.sortCol));
 });
 
+// Item # search box
+const itemSearchInput = document.getElementById('item-search-input');
+if (itemSearchInput) {
+    let debounceTimer;
+    itemSearchInput.addEventListener('input', () => {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+            itemSearchTerm = itemSearchInput.value.trim().toLowerCase();
+            resetAndRender();
+        }, 200);
+    });
+}
+
 // Channel dropdown
 const chanSel = document.getElementById('channel-select');
 if (chanSel) {
