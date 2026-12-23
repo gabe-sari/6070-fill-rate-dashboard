@@ -195,3 +195,10 @@ rdc-fillrate-dashboard/
 ## Contributing
 
 Built with 💙 by Code Puppy 🐶
+
+---
+
+## 🧰 Tools
+
+One-off BigQuery exploration and validation scripts live in `tools/`. Run them from the repo root
+(they load `.env` automatically), e.g. `python tools/test_bq_auth.py`. Historical notes are in `docs/archive/`.

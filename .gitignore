@@ -55,3 +55,7 @@ gdp_types.json
 gdp_item_missed_test.json
 gdp_debug_*.json
 rdc_analysis_results.json
+
+# Local BigQuery export dumps (large, regenerable)
+test_*.json
+
